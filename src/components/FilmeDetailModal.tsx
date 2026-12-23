@@ -28,6 +28,7 @@ export default function FilmeDetailModal({
   const [notaPaloma, setNotaPaloma] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [deletando, setDeletando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     if (filme) {
@@ -39,8 +40,9 @@ export default function FilmeDetailModal({
       setNotaBrunno(filme.nota_brunno?.toString() || "");
       setNotaPaloma(filme.nota_paloma?.toString() || "");
       setEditando(false);
+      setErro(null);
     }
-  }, [filme]);
+  }, [filme, aberto]);
 
   if (!filme || !aberto) return null;
 
@@ -48,18 +50,44 @@ export default function FilmeDetailModal({
   const badge = avaliacaoBadge(media(filmeAtual));
 
   async function salvarEdicoes() {
+    if (!titulo.trim()) {
+      setErro("O título não pode ficar em branco.");
+      return;
+    }
+
+    const notas = [notaBrunno, notaPaloma];
+    const notaInvalida = notas.some((nota) => {
+      if (nota.trim() === "") return false;
+      const numero = Number(nota);
+      return !Number.isFinite(numero) || numero < 0 || numero > 10;
+    });
+
+    if (notaInvalida) {
+      setErro("As notas precisam estar entre 0 e 10.");
+      return;
+    }
+
     setSalvando(true);
+    setErro(null);
     try {
       await api.atualizarFilme(filmeAtual.id, {
-        titulo,
+        titulo: titulo.trim(),
         genero,
         plataforma,
         link_streaming: linkStreaming || undefined,
         categoria,
+        ...(filmeAtual.status === "assistido"
+          ? {
+              nota_brunno: notaBrunno.trim() === "" ? null : Number(notaBrunno),
+              nota_paloma: notaPaloma.trim() === "" ? null : Number(notaPaloma),
+            }
+          : {}),
       });
       onAtualizado();
       setEditando(false);
       onClose();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao salvar as alterações.");
     } finally {
       setSalvando(false);
     }
@@ -123,11 +151,14 @@ export default function FilmeDetailModal({
 
             <div className="flex gap-2 pt-2">
               <button
-                onClick={() => setEditando(true)}
+                onClick={() => {
+                  setErro(null);
+                  setEditando(true);
+                }}
                 className="flex-1 rounded-app px-3 py-2 text-sm font-medium text-white"
                 style={{ background: "var(--accent)" }}
               >
-                Editar
+                {filmeAtual.status === "assistido" ? "Editar informações e notas" : "Editar"}
               </button>
               <button
                 onClick={deletar}
@@ -191,7 +222,53 @@ export default function FilmeDetailModal({
                   placeholder="https://..."
                 />
               </div>
+
+              {filmeAtual.status === "assistido" && (
+                <div>
+                  <p className="mb-2 text-xs text-muted">
+                    Notas de 0 a 10 (deixe em branco para remover)
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs text-muted">
+                      Nota do Brunno
+                      <input
+                        type="number"
+                        min={0}
+                        max={10}
+                        step={0.5}
+                        inputMode="decimal"
+                        value={notaBrunno}
+                        onChange={(e) => {
+                          setNotaBrunno(e.target.value);
+                          setErro(null);
+                        }}
+                        className="mt-1 min-h-11 w-full rounded-app border border-border bg-surface-alt px-3 py-2 text-sm text-ink outline-none focus:border-[var(--accent)]"
+                        placeholder="Sem nota"
+                      />
+                    </label>
+                    <label className="text-xs text-muted">
+                      Nota da Paloma
+                      <input
+                        type="number"
+                        min={0}
+                        max={10}
+                        step={0.5}
+                        inputMode="decimal"
+                        value={notaPaloma}
+                        onChange={(e) => {
+                          setNotaPaloma(e.target.value);
+                          setErro(null);
+                        }}
+                        className="mt-1 min-h-11 w-full rounded-app border border-border bg-surface-alt px-3 py-2 text-sm text-ink outline-none focus:border-[var(--accent)]"
+                        placeholder="Sem nota"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
             </div>
+
+            {erro && <p className="text-sm text-red-500">{erro}</p>}
 
             <div className="flex gap-2 pt-2">
               <button

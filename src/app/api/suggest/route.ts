@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { gerarSugestoes } from "@/lib/gemini";
 import { buscarVariosTMDB } from "@/lib/tmdb";
+import { ehConflitoDeUnicidade, normalizarTitulo } from "@/lib/titulos";
 import type { Filme, Perfil } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -41,7 +42,16 @@ export async function POST() {
       (perfis || []) as Perfil[]
     );
 
-    if (sugestoes.length === 0) {
+    // A IA também pode repetir sugestões ou ignorar parte da lista de exclusão.
+    const chaves = new Set(jaNaLista.map(normalizarTitulo));
+    const sugestoesNovas = sugestoes.filter((s) => {
+      const chave = normalizarTitulo(s.titulo);
+      if (!chave || chaves.has(chave)) return false;
+      chaves.add(chave);
+      return true;
+    });
+
+    if (sugestoesNovas.length === 0) {
       return NextResponse.json(
         { error: "A IA não retornou nenhuma sugestão nova. Tente novamente em instantes." },
         { status: 502 }
@@ -52,10 +62,10 @@ export async function POST() {
     // ajuda a acertar o filme certo na busca. Em paralelo: o TMDB não tem o
     // limite por minuto apertado que o Gemini tem.
     const tmdb = await buscarVariosTMDB(
-      sugestoes.map((s) => ({ titulo: s.titulo, ano: s.ano }))
+      sugestoesNovas.map((s) => ({ titulo: s.titulo, ano: s.ano }))
     );
 
-    const rows = sugestoes.map((s, i) => ({
+    const rows = sugestoesNovas.map((s, i) => ({
       titulo: s.titulo,
       categoria: s.categoria,
       genero: s.genero,
@@ -74,6 +84,12 @@ export async function POST() {
       .select();
 
     if (insertError) {
+      if (ehConflitoDeUnicidade(insertError)) {
+        return NextResponse.json(
+          { error: "Essas sugestões já estavam na lista. Tente gerar novamente." },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({ error: insertError.message }, { status: 500 });
     }
 

@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { preencherDadosVariosFilmes, CotaDiariaEsgotada } from "@/lib/gemini";
 import { buscarVariosTMDB } from "@/lib/tmdb";
-import type { Prioridade } from "@/lib/types";
+import {
+  deduplicarPorTitulo,
+  ehConflitoDeUnicidade,
+  normalizarTitulo,
+} from "@/lib/titulos";
+import type { Filme, Prioridade } from "@/lib/types";
 
 function ehPrioridade(v: unknown): v is Prioridade {
   return v === "obrigatorio" || v === "recomendado" || v === "pular";
@@ -15,11 +20,7 @@ export const MAX_POR_BLOCO = 5;
 
 /**
  * Segunda etapa do lote: recebe um bloco de títulos, preenche todos numa
- * ÚNICA chamada à IA e insere.
- *
- * Uma chamada por bloco (em vez de uma ou duas por filme) é o que mantém o
- * total abaixo do limite por minuto do Gemini — era isso que fazia os últimos
- * filmes de um print grande entrarem sem dado nenhum.
+ * ÚNICA chamada à IA e insere somente os que ainda não existem.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const limpos = filmes
+    const limposBrutos = filmes
       .filter(
         (f: unknown): f is { titulo: string; prioridade?: unknown } =>
           typeof f === "object" &&
@@ -44,12 +45,45 @@ export async function POST(req: NextRequest) {
           (f as { titulo: string }).titulo.trim().length > 0
       )
       .map((f) => ({
-        titulo: f.titulo.trim(),
+        titulo: f.titulo.trim().replace(/\s+/g, " "),
         prioridade: ehPrioridade(f.prioridade) ? f.prioridade : null,
       }));
 
+    const limpos = deduplicarPorTitulo(limposBrutos, (f) => f.titulo);
+    const duplicadosNoBloco = limposBrutos.length - limpos.length;
+
     if (limpos.length === 0) {
       return NextResponse.json({ error: "Nenhum título válido." }, { status: 400 });
+    }
+
+    // Confere de novo na etapa da gravação: a primeira consulta e esta requisição
+    // podem estar separadas por vários segundos, e blocos podem ser reenviados.
+    const db = supabaseAdmin();
+    const consulta = db.from("filmes").select("titulo");
+    const { data: existentes, error: erroBusca } = projetoId
+      ? await consulta.eq("projeto_id", projetoId)
+      : await consulta.is("projeto_id", null);
+
+    if (erroBusca) {
+      return NextResponse.json({ error: erroBusca.message }, { status: 500 });
+    }
+
+    const jaTem = new Set(
+      (existentes || []).map((f: { titulo: string }) => normalizarTitulo(f.titulo))
+    );
+    const novos = limpos.filter((f) => !jaTem.has(normalizarTitulo(f.titulo)));
+    const repetidos = limpos
+      .filter((f) => jaTem.has(normalizarTitulo(f.titulo)))
+      .map((f) => f.titulo);
+
+    if (novos.length === 0) {
+      return NextResponse.json({
+        filmes: [],
+        repetidos,
+        duplicadosNoBloco,
+        semDados: [],
+        semPoster: [],
+      });
     }
 
     // Se a IA falhar no bloco, os filmes ainda entram só com o título em vez de
@@ -57,7 +91,7 @@ export async function POST(req: NextRequest) {
     // seguinte teria dados, e insistir só encheria o projeto de filme vazio.
     let dados: Awaited<ReturnType<typeof preencherDadosVariosFilmes>>;
     try {
-      dados = await preencherDadosVariosFilmes(limpos.map((f) => f.titulo));
+      dados = await preencherDadosVariosFilmes(novos.map((f) => f.titulo));
     } catch (e) {
       if (e instanceof CotaDiariaEsgotada) {
         return NextResponse.json(
@@ -66,15 +100,15 @@ export async function POST(req: NextRequest) {
         );
       }
       console.error("Falha ao preencher bloco:", e);
-      dados = limpos.map(() => null);
+      dados = novos.map(() => null);
     }
 
     // Pôster e link vêm do TMDB (não da IA) e são buscados todos em paralelo.
     const tmdb = await buscarVariosTMDB(
-      limpos.map((f, i) => ({ titulo: f.titulo, ano: dados[i]?.ano ?? null }))
+      novos.map((f, i) => ({ titulo: f.titulo, ano: dados[i]?.ano ?? null }))
     );
 
-    const linhas = limpos.map((f, i) => ({
+    const linhas = novos.map((f, i) => ({
       titulo: f.titulo,
       categoria: "Filme",
       genero: dados[i]?.genero || "",
@@ -92,16 +126,40 @@ export async function POST(req: NextRequest) {
       prioridade: f.prioridade,
     }));
 
-    const { data, error } = await supabaseAdmin().from("filmes").insert(linhas).select();
+    // Inserções individuais permitem ignorar apenas um conflito de unicidade,
+    // sem descartar os outros títulos do bloco. O índice do banco cobre corridas
+    // entre duas requisições que passem pela conferência ao mesmo tempo.
+    const inseridos: Filme[] = [];
+    const repetidosNaInsercao = [...repetidos];
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    for (const linha of linhas) {
+      const { data, error } = await db.from("filmes").insert(linha).select().single();
+      if (error) {
+        if (ehConflitoDeUnicidade(error)) {
+          repetidosNaInsercao.push(linha.titulo);
+          continue;
+        }
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      inseridos.push(data as Filme);
     }
 
+    const chavesInseridas = new Set(inseridos.map((f) => normalizarTitulo(f.titulo)));
+
     return NextResponse.json({
-      filmes: data,
-      semDados: limpos.filter((_, i) => !dados[i]).map((f) => f.titulo),
-      semPoster: limpos.filter((_, i) => !tmdb[i].poster).map((f) => f.titulo),
+      filmes: inseridos,
+      repetidos: repetidosNaInsercao,
+      duplicadosNoBloco,
+      semDados: novos
+        .filter(
+          (f, i) => chavesInseridas.has(normalizarTitulo(f.titulo)) && !dados[i]
+        )
+        .map((f) => f.titulo),
+      semPoster: novos
+        .filter(
+          (f, i) => chavesInseridas.has(normalizarTitulo(f.titulo)) && !tmdb[i].poster
+        )
+        .map((f) => f.titulo),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erro inesperado.";
