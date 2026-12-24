@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Check, Save, Settings2, UserRound } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import PhotoUpload from "@/components/PhotoUpload";
 import ChipsInput from "@/components/ChipsInput";
@@ -20,9 +21,9 @@ export default function PerfilPage() {
 
   useEffect(() => {
     if (!usuario) return;
-    api
-      .buscarPerfil(usuario)
-      .then(({ perfil }) => setPerfil(perfil))
+    setCarregando(true);
+    api.buscarPerfil(usuario)
+      .then(({ perfil }) => { setPerfil(perfil); setErro(null); })
       .catch((e) => setErro(e instanceof Error ? e.message : "Erro ao carregar perfil."))
       .finally(() => setCarregando(false));
   }, [usuario]);
@@ -31,6 +32,7 @@ export default function PerfilPage() {
     if (!perfil || !usuario) return;
     setSalvando(true);
     setSalvo(false);
+    setErro(null);
     try {
       const { perfil: atualizado } = await api.salvarPerfil({
         usuario,
@@ -43,6 +45,8 @@ export default function PerfilPage() {
       setPerfil(atualizado);
       setSalvo(true);
       setTimeout(() => setSalvo(false), 2500);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao salvar perfil.");
     } finally {
       setSalvando(false);
     }
@@ -50,122 +54,61 @@ export default function PerfilPage() {
 
   return (
     <AppShell>
-      <h1 className="mb-1 text-xl font-semibold">Meu perfil</h1>
-      <p className="mb-6 text-sm text-muted">
-        Isso ajuda a IA a entender melhor o que sugerir pra vocês dois.
-      </p>
+      <section className="mb-7 mt-3 sm:mb-10 sm:mt-6">
+        <p className="eyebrow mb-3 text-[var(--accent-2)]">Seu gosto, suas regras</p>
+        <h1 className="page-title">Meu perfil</h1>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">Estas preferências ajudam a IA a entender o que combina com cada um — e o que funciona para vocês dois.</p>
+      </section>
 
-      <div className="mb-6 flex gap-3 border-b border-border">
+      <div className="mb-8 inline-flex rounded-full border border-border bg-surface-alt p-1" role="tablist" aria-label="Seções do perfil">
         <button
+          role="tab"
+          aria-selected={abaAtiva === "perfil"}
           onClick={() => setAbaAtiva("perfil")}
-          className={`px-4 py-2 text-sm font-medium transition-colors ${
-            abaAtiva === "perfil"
-              ? "border-b-2 text-[var(--accent)]"
-              : "text-muted hover:text-white"
-          }`}
-          style={
-            abaAtiva === "perfil"
-              ? { borderColor: "var(--accent)" }
-              : {}
-          }
-        >
-          Perfil
-        </button>
+          className="flex min-h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold sm:text-sm"
+          style={{ background: abaAtiva === "perfil" ? "var(--ink)" : "transparent", color: abaAtiva === "perfil" ? "var(--surface)" : "var(--muted)" }}
+        ><UserRound size={15} /> Preferências</button>
         <button
+          role="tab"
+          aria-selected={abaAtiva === "configuracoes"}
           onClick={() => setAbaAtiva("configuracoes")}
-          className={`px-4 py-2 text-sm font-medium transition-colors ${
-            abaAtiva === "configuracoes"
-              ? "border-b-2 text-[var(--accent)]"
-              : "text-muted hover:text-white"
-          }`}
-          style={
-            abaAtiva === "configuracoes"
-              ? { borderColor: "var(--accent)" }
-              : {}
-          }
-        >
-          Configurações
-        </button>
+          className="flex min-h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold sm:text-sm"
+          style={{ background: abaAtiva === "configuracoes" ? "var(--ink)" : "transparent", color: abaAtiva === "configuracoes" ? "var(--surface)" : "var(--muted)" }}
+        ><Settings2 size={15} /> Avaliações</button>
       </div>
 
-      {erro && <p className="mb-4 text-sm text-red-500">{erro}</p>}
-
+      {erro && <p role="alert" className="mb-5 text-sm text-red-500">{erro}</p>}
       {carregando ? (
-        <p className="text-sm text-muted">Carregando...</p>
+        <div className="flex min-h-48 items-center justify-center"><span className="loading-ring" aria-label="Carregando" /></div>
       ) : !perfil ? null : abaAtiva === "perfil" ? (
-        <div className="flex max-w-xl flex-col gap-6">
-          <PhotoUpload
-            valor={perfil.foto_base64}
-            onChange={(v) => setPerfil({ ...perfil, foto_base64: v })}
-          />
-
-          <label className="flex flex-col gap-1 text-sm">
-            Nome
-            <input
-              value={perfil.nome}
-              onChange={(e) => setPerfil({ ...perfil, nome: e.target.value })}
-              className="rounded-app border border-border bg-surface-alt px-3 py-2 outline-none focus:border-[var(--accent)]"
-            />
-          </label>
-
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Gêneros favoritos</span>
-            <ChipsInput
-              valores={perfil.generos_favoritos}
-              onChange={(v) => setPerfil({ ...perfil, generos_favoritos: v })}
-              sugestoes={GENEROS_SUGERIDOS}
-              placeholder="Digite e aperte Enter, ou clique nas sugestões"
-            />
+        <div className="max-w-3xl">
+          <div className="border-b border-border pb-7"><PhotoUpload valor={perfil.foto_base64} onChange={(v) => setPerfil({ ...perfil, foto_base64: v })} /></div>
+          <div className="flex flex-col gap-7 py-7">
+            <label className="flex flex-col gap-2 text-sm font-medium">Como você quer ser chamado
+              <input value={perfil.nome} onChange={(e) => setPerfil({ ...perfil, nome: e.target.value })} className="max-w-xl px-3" />
+            </label>
+            <div className="flex flex-col gap-3 border-t border-border pt-7">
+              <div><h2 className="font-display text-base font-semibold">Gêneros favoritos</h2><p className="mt-1 text-xs text-muted">Aquilo que quase sempre ganha seu play.</p></div>
+              <ChipsInput valores={perfil.generos_favoritos} onChange={(v) => setPerfil({ ...perfil, generos_favoritos: v })} sugestoes={GENEROS_SUGERIDOS} placeholder="Digite e aperte Enter, ou escolha abaixo" />
+            </div>
+            <div className="flex flex-col gap-3 border-t border-border pt-7">
+              <div><h2 className="font-display text-base font-semibold">Gêneros que eu evito</h2><p className="mt-1 text-xs text-muted">O que não costuma combinar com o seu momento.</p></div>
+              <ChipsInput valores={perfil.generos_evitar} onChange={(v) => setPerfil({ ...perfil, generos_evitar: v })} sugestoes={GENEROS_SUGERIDOS} placeholder="Digite e aperte Enter, ou escolha abaixo" />
+            </div>
+            <label className="flex flex-col gap-2 border-t border-border pt-7 text-sm font-medium">Outras preferências
+              <span className="text-xs font-normal leading-relaxed text-muted">Atores, diretores, temas, ritmo, disposição do momento — vale tudo.</span>
+              <textarea value={perfil.preferencias_extra} onChange={(e) => setPerfil({ ...perfil, preferencias_extra: e.target.value })} rows={5} className="resize-none p-3" placeholder="Ex.: gosto de finais surpreendentes e filmes leves depois de um dia puxado..." />
+            </label>
           </div>
-
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium">Gêneros que eu evito</span>
-            <ChipsInput
-              valores={perfil.generos_evitar}
-              onChange={(v) => setPerfil({ ...perfil, generos_evitar: v })}
-              sugestoes={GENEROS_SUGERIDOS}
-              placeholder="Digite e aperte Enter, ou clique nas sugestões"
-            />
-          </div>
-
-          <label className="flex flex-col gap-1 text-sm">
-            Outras preferências (atores, diretores, temas, o que quiser)
-            <textarea
-              value={perfil.preferencias_extra}
-              onChange={(e) => setPerfil({ ...perfil, preferencias_extra: e.target.value })}
-              rows={4}
-              className="rounded-app border border-border bg-surface-alt px-3 py-2 outline-none focus:border-[var(--accent)]"
-              placeholder="Ex: gosto de filmes com final surpreendente, prefiro coisas mais leves em época de trabalho puxado..."
-            />
-          </label>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={salvar}
-              disabled={salvando}
-              className="rounded-app px-5 py-2.5 text-sm font-medium text-white disabled:opacity-60"
-              style={{ background: "var(--accent)" }}
-            >
-              {salvando ? "Salvando..." : "Salvar alterações"}
-            </button>
-            {salvo && <span className="text-sm text-green-600">Salvo!</span>}
+          <div className="flex items-center gap-3 border-t border-border py-4">
+            <button onClick={salvar} disabled={salvando} className="btn-primary"><Save size={16} />{salvando ? "Salvando..." : "Salvar alterações"}</button>
+            {salvo && <span role="status" className="inline-flex items-center gap-1.5 text-sm text-green-600"><Check size={15} /> Salvo</span>}
           </div>
         </div>
       ) : (
-        <div className="flex max-w-xl flex-col gap-6">
-          <ConfiguracaoPerfil
-            perfil={perfil}
-            onAtualizado={() => {
-              setAbaAtiva("perfil");
-              setTimeout(() => {
-                api
-                  .buscarPerfil(usuario || "brunno")
-                  .then(({ perfil }) => setPerfil(perfil))
-                  .catch(() => {});
-              }, 500);
-            }}
-          />
-        </div>
+        <div className="max-w-3xl"><ConfiguracaoPerfil perfil={perfil} onAtualizado={() => {
+          if (usuario) api.buscarPerfil(usuario).then(({ perfil }) => setPerfil(perfil)).catch(() => {});
+        }} /></div>
       )}
     </AppShell>
   );
