@@ -19,15 +19,8 @@ const config: Config = {
         app: "var(--radius)",
       },
       fontFamily: {
-        sans: [
-          "Inter",
-          "-apple-system",
-          "Segoe UI",
-          "Roboto",
-          "Helvetica",
-          "Arial",
-          "sans-serif",
-        ],
+        sans: ["var(--font-dm-sans)", "sans-serif"],
+        display: ["var(--font-sora)", "var(--font-dm-sans)", "sans-serif"],
       },
     },
   },

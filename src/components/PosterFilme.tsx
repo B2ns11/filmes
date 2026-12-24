@@ -1,12 +1,5 @@
-/**
- * Coluna de pôster dos cards de filme.
- *
- * O pôster é 2:3 mas a coluna estica na altura do card, que varia com o texto.
- * Preencher com object-cover cortaria as laterais da arte (era o bug do
- * celular), então uma cópia borrada preenche a sobra e a arte inteira fica por
- * cima. A altura mínima acompanha a largura na proporção 2:3, então card curto
- * fica com o pôster exato, sem faixa nenhuma.
- */
+import { Film } from "lucide-react";
+
 export default function PosterFilme({
   url,
   titulo,
@@ -17,28 +10,19 @@ export default function PosterFilme({
   ano?: number | null;
 }) {
   return (
-    <div className="relative w-28 sm:w-32 shrink-0 self-stretch min-h-[168px] sm:min-h-[192px] overflow-hidden bg-surface-alt">
+    <div className="movie-poster-wrap">
       {url ? (
-        <>
-          <img
-            src={url}
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-lg"
-          />
-          <img
-            src={url}
-            alt={titulo}
-            className="absolute inset-0 h-full w-full object-contain"
-          />
-        </>
+        // Pôsteres externos do TMDB ou imagens enviadas pelo usuário.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={`Pôster de ${titulo}`} className="movie-poster" loading="lazy" />
       ) : (
-        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[var(--accent)]/20 to-[var(--accent)]/5 text-3xl">
-          🎬
+        <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--accent-soft)] p-4 text-center text-[var(--accent-2)]">
+          <Film size={30} strokeWidth={1.4} aria-hidden="true" />
+          <span className="font-display text-xs font-medium leading-snug">{titulo}</span>
         </div>
       )}
       {ano && (
-        <span className="absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+        <span className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-black/55 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
           {ano}
         </span>
       )}

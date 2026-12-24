@@ -1,4 +1,4 @@
-import { type CriterioAvaliacao, media, type Filme } from "@/lib/types";
+import { type CriterioAvaliacao } from "@/lib/types";
 
 interface FiltroClasseProps {
   criterios: CriterioAvaliacao[];
@@ -24,7 +24,7 @@ export default function FiltroClasse({
   if (criterios.length === 0) return null;
 
   return (
-    <div className="rounded-app border border-border bg-surface-alt p-4">
+    <div className="py-1">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm font-medium">Filtrar por classe</p>
         {classesEscolhidas.length > 0 && (
