@@ -20,7 +20,7 @@ export default function FiltrosGenero({
   const limpar = () => onChange([]);
 
   return (
-    <div className="rounded-app border border-border bg-surface-alt p-4">
+    <div className="py-1">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm font-medium">Filtrar por gênero</p>
         {generosEscolhidos.length > 0 && (

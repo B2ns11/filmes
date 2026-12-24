@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Check, Star } from "lucide-react";
+import Modal from "./Modal";
 import type { Filme } from "@/lib/types";
+import { api } from "@/lib/api";
 
 interface MarcarAssistidoModalProps {
   filme: Filme | null;
@@ -18,135 +21,106 @@ export default function MarcarAssistidoModal({
   onSalvar,
   onAssistido,
 }: MarcarAssistidoModalProps) {
-  const [notaBrunno, setNotaBrunno] = useState(filme?.nota_brunno?.toString() || "");
-  const [notaPaloma, setNotaPaloma] = useState(filme?.nota_paloma?.toString() || "");
+  const [notaBrunno, setNotaBrunno] = useState("");
+  const [notaPaloma, setNotaPaloma] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (filme && aberto) {
+      setNotaBrunno(filme.nota_brunno?.toString() || "");
+      setNotaPaloma(filme.nota_paloma?.toString() || "");
+      setErro(null);
+    }
+  }, [filme, aberto]);
 
   if (!filme || !aberto) return null;
 
   async function salvar() {
     if (!filme) return;
-    if (!notaBrunno && !notaPaloma) {
-      alert("Coloque pelo menos uma nota!");
+    if (!notaBrunno.trim() && !notaPaloma.trim()) {
+      setErro("Coloque pelo menos uma nota.");
       return;
     }
-
-    const brunno = notaBrunno ? parseFloat(notaBrunno) : null;
-    const paloma = notaPaloma ? parseFloat(notaPaloma) : null;
-
-    if ((brunno && (brunno < 0 || brunno > 10)) || (paloma && (paloma < 0 || paloma > 10))) {
-      alert("As notas devem estar entre 0 e 10!");
+    const notas = [notaBrunno, notaPaloma];
+    if (notas.some((nota) => {
+      if (!nota.trim()) return false;
+      const numero = Number(nota);
+      return !Number.isFinite(numero) || numero < 0 || numero > 10;
+    })) {
+      setErro("As notas precisam estar entre 0 e 10.");
       return;
     }
 
     setSalvando(true);
+    setErro(null);
     try {
-      const res = await fetch(`/api/filmes/${filme.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status: "assistido",
-          nota_brunno: brunno,
-          nota_paloma: paloma,
-        }),
+      await api.atualizarFilme(filme.id, {
+        status: "assistido",
+        nota_brunno: notaBrunno.trim() ? Number(notaBrunno) : null,
+        nota_paloma: notaPaloma.trim() ? Number(notaPaloma) : null,
       });
-
-      if (!res.ok) throw new Error("Erro ao salvar");
-
       await onSalvar();
       onAssistido?.();
       onFechar();
     } catch (e) {
-      alert("Erro ao marcar como assistido");
-      console.error(e);
+      setErro(e instanceof Error ? e.message : "Erro ao marcar como assistido.");
     } finally {
       setSalvando(false);
     }
   }
 
+  const valores = [notaBrunno, notaPaloma].filter((n) => n.trim()).map(Number);
+  const mediaAtual = valores.length ? valores.reduce((a, b) => a + b, 0) / valores.length : null;
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onFechar()}
-    >
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <h2 className="mb-5 text-2xl font-bold">👁️ Marcar como Assistido</h2>
-
-        <div className="mb-4 p-4 bg-card/50 rounded-xl border border-border/50">
-          <h3 className="font-semibold">{filme.titulo}</h3>
-          <p className="text-xs text-muted mt-1">{filme.plataforma}</p>
-        </div>
-
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-semibold mb-2">
-              Nota Brunno (0-10)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min="0"
-                max="10"
-                step="0.1"
-                value={notaBrunno}
-                onChange={(e) => setNotaBrunno(e.target.value)}
-                placeholder="Ex: 8.5"
-                className="flex-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm outline-none focus:border-[var(--accent)] transition-colors"
-              />
-              {notaBrunno && (
-                <div className="text-2xl">
-                  {parseFloat(notaBrunno) >= 8 ? "😍" : parseFloat(notaBrunno) >= 5 ? "🙂" : "😕"}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold mb-2">
-              Nota Paloma (0-10)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min="0"
-                max="10"
-                step="0.1"
-                value={notaPaloma}
-                onChange={(e) => setNotaPaloma(e.target.value)}
-                placeholder="Ex: 9.0"
-                className="flex-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm outline-none focus:border-[var(--accent)] transition-colors"
-              />
-              {notaPaloma && (
-                <div className="text-2xl">
-                  {parseFloat(notaPaloma) >= 8 ? "😍" : parseFloat(notaPaloma) >= 5 ? "🙂" : "😕"}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {notaBrunno && notaPaloma && (
-            <div className="p-3 bg-[var(--accent)]/10 rounded-xl text-sm font-semibold" style={{ color: "var(--accent)" }}>
-              Média: {((parseFloat(notaBrunno) + parseFloat(notaPaloma)) / 2).toFixed(1)} ⭐
-            </div>
-          )}
-        </div>
-
-        <div className="flex gap-3 mt-6">
-          <button
-            onClick={onFechar}
-            className="flex-1 rounded-xl border border-border px-4 py-3 text-sm font-medium transition-colors hover:bg-surface-alt"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={salvar}
-            disabled={salvando || (!notaBrunno && !notaPaloma)}
-            className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold text-white transition-all disabled:opacity-50"
-            style={{ background: "var(--accent)" }}
-          >
-            {salvando ? "Salvando..." : "✓ Marcar Assistido"}
-          </button>
-        </div>
+    <Modal aberto={aberto} onClose={onFechar} titulo="Marcar como assistido">
+      <div className="mb-5 border-l-2 border-[var(--accent)] pl-4">
+        <h3 className="font-display text-lg font-semibold">{filme.titulo}</h3>
+        <p className="mt-1 text-sm text-muted">{[filme.ano, filme.plataforma].filter(Boolean).join(" · ") || filme.categoria}</p>
       </div>
-    </div>
+      <p className="mb-4 text-sm leading-relaxed text-muted">Como foi a sessão? Registre a nota de pelo menos um de vocês.</p>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="text-xs font-medium text-muted">
+          Nota do Brunno
+          <input
+            type="number"
+            min={0}
+            max={10}
+            step={0.5}
+            inputMode="decimal"
+            value={notaBrunno}
+            onChange={(e) => { setNotaBrunno(e.target.value); setErro(null); }}
+            placeholder="0 a 10"
+            className="mt-1.5 w-full px-3"
+          />
+        </label>
+        <label className="text-xs font-medium text-muted">
+          Nota da Paloma
+          <input
+            type="number"
+            min={0}
+            max={10}
+            step={0.5}
+            inputMode="decimal"
+            value={notaPaloma}
+            onChange={(e) => { setNotaPaloma(e.target.value); setErro(null); }}
+            placeholder="0 a 10"
+            className="mt-1.5 w-full px-3"
+          />
+        </label>
+      </div>
+      {mediaAtual !== null && (
+        <div className="mt-5 flex items-center justify-between border-y border-border py-4">
+          <span className="text-sm text-muted">Média da sessão</span>
+          <span className="inline-flex items-center gap-1.5 font-display text-xl font-semibold"><Star size={17} fill="currentColor" />{mediaAtual.toFixed(1)}</span>
+        </div>
+      )}
+      {erro && <p role="alert" className="mt-4 text-sm text-red-500">{erro}</p>}
+      <div className="mt-6 flex gap-2.5">
+        <button onClick={onFechar} className="btn-secondary flex-1">Cancelar</button>
+        <button onClick={salvar} disabled={salvando} className="btn-primary flex-1"><Check size={16} />{salvando ? "Salvando..." : "Marcar assistido"}</button>
+      </div>
+    </Modal>
   );
 }

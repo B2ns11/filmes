@@ -22,7 +22,7 @@ export default function FiltroPlataforma({
   if (plataformas.length === 0) return null;
 
   return (
-    <div className="rounded-app border border-border bg-surface-alt p-4">
+    <div className="py-1">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm font-medium">Filtrar por plataforma</p>
         {selecionadas.length > 0 && (
