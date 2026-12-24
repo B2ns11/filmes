@@ -1,4 +1,4 @@
-import { type CriterioAvaliacao } from "@/lib/types";
+import { type CriterioAvaliacao, media, type Filme } from "@/lib/types";
 
 interface FiltroClasseProps {
   criterios: CriterioAvaliacao[];
