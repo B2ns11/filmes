@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Pencil, Star, Trash2 } from "lucide-react";
 import Modal from "./Modal";
+import EditorCapaFilme from "./EditorCapaFilme";
 import { api } from "@/lib/api";
 import { type Filme, media } from "@/lib/types";
 
@@ -24,6 +25,7 @@ export default function FilmeDetailModal({
   const [genero, setGenero] = useState("");
   const [plataforma, setPlataforma] = useState("");
   const [linkStreaming, setLinkStreaming] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("");
   const [categoria, setCategoria] = useState("");
   const [notaBrunno, setNotaBrunno] = useState("");
   const [notaPaloma, setNotaPaloma] = useState("");
@@ -37,6 +39,7 @@ export default function FilmeDetailModal({
       setGenero(filme.genero);
       setPlataforma(filme.plataforma);
       setLinkStreaming(filme.link_streaming || "");
+      setBannerUrl(filme.banner_url || "");
       setCategoria(filme.categoria);
       setNotaBrunno(filme.nota_brunno?.toString() || "");
       setNotaPaloma(filme.nota_paloma?.toString() || "");
@@ -77,6 +80,7 @@ export default function FilmeDetailModal({
         genero,
         plataforma,
         link_streaming: linkStreaming || undefined,
+        banner_url: bannerUrl.trim() || null,
         categoria,
         ...(filmeAtual.status === "assistido"
           ? {
@@ -113,10 +117,10 @@ export default function FilmeDetailModal({
   return (
     <Modal aberto={aberto} onClose={onClose} titulo={titulo} variante="cinema">
       <div className="relative min-h-[300px] overflow-hidden bg-[#111] text-white sm:min-h-[350px]">
-        {filmeAtual.banner_url && (
+        {bannerUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={filmeAtual.banner_url}
+            src={bannerUrl}
             alt=""
             aria-hidden="true"
             className="absolute inset-0 h-full w-full scale-105 object-cover object-[center_22%] opacity-80"
@@ -234,8 +238,16 @@ export default function FilmeDetailModal({
         >
           <div className="mb-5">
             <p className="eyebrow text-[var(--accent-2)]">Editar título</p>
-            <p className="mt-1 text-sm text-muted">Ajuste as informações e, se quiser, atualize as notas.</p>
+            <p className="mt-1 text-sm text-muted">Ajuste as informações, a capa e, se quiser, atualize as notas.</p>
           </div>
+
+          <EditorCapaFilme
+            titulo={titulo}
+            ano={filmeAtual.ano}
+            valor={bannerUrl}
+            onChange={setBannerUrl}
+          />
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-xs font-medium text-muted sm:col-span-2">
               Título
@@ -321,7 +333,14 @@ export default function FilmeDetailModal({
             <button type="submit" disabled={salvando} className="btn-primary flex-1">
               {salvando ? "Salvando..." : "Salvar alterações"}
             </button>
-            <button type="button" onClick={() => setEditando(false)} className="btn-secondary flex-1">
+            <button
+              type="button"
+              onClick={() => {
+                setBannerUrl(filmeAtual.banner_url || "");
+                setEditando(false);
+              }}
+              className="btn-secondary flex-1"
+            >
               Cancelar
             </button>
           </div>
