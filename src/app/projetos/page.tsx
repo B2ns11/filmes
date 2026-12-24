@@ -1,254 +1,221 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ArrowUpRight, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import AppShell from "@/components/AppShell";
-import type { Projeto } from "@/lib/types";
+import Modal from "@/components/Modal";
+import { EstadoVazio } from "@/components/Interface";
+import type { Filme, Projeto, TemaProjeto } from "@/lib/types";
 
-const TEMAS: Record<string, { cor: string; bg: string }> = {
-  mcu: { cor: "#E23636", bg: "rgba(226, 54, 54, 0.05)" },
-  hp: { cor: "#7B2CBF", bg: "rgba(123, 44, 191, 0.05)" },
-  sw: { cor: "#FFE81F", bg: "rgba(255, 232, 31, 0.05)" },
-  lotr: { cor: "#C9A227", bg: "rgba(201, 162, 39, 0.05)" },
+const TEMAS: Record<string, { cor: string; nome: string }> = {
+  mcu: { cor: "#e26a52", nome: "Marvel" },
+  hp: { cor: "#b397d8", nome: "Harry Potter" },
+  sw: { cor: "#e7d46a", nome: "Star Wars" },
+  lotr: { cor: "#c9a227", nome: "Senhor dos Anéis" },
 };
 
 export default function ProjetosPage() {
   const [projetos, setProjetos] = useState<Projeto[]>([]);
+  const [filmes, setFilmes] = useState<Filme[]>([]);
   const [carregando, setCarregando] = useState(true);
-  const [modalCriar, setModalCriar] = useState(false);
-  const [modalEditar, setModalEditar] = useState<Projeto | null>(null);
+  const [modalAberto, setModalAberto] = useState(false);
+  const [editando, setEditando] = useState<Projeto | null>(null);
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
-  const [emoji, setEmoji] = useState("🎬");
-  const [tema, setTema] = useState<"" | "mcu" | "hp" | "sw" | "lotr">("");
+  const [emoji, setEmoji] = useState("✦");
+  const [tema, setTema] = useState<TemaProjeto | "">("");
   const [salvando, setSalvando] = useState(false);
   const [deletando, setDeletando] = useState<string | null>(null);
-
-  useEffect(() => {
-    carregar();
-  }, []);
+  const [erro, setErro] = useState<string | null>(null);
 
   async function carregar() {
     setCarregando(true);
     try {
-      const res = await fetch("/api/projetos");
-      const { projetos } = await res.json();
-      setProjetos(projetos);
+      const [resProjetos, resFilmes] = await Promise.all([fetch("/api/projetos"), fetch("/api/filmes")]);
+      const dataProjetos = await resProjetos.json();
+      const dataFilmes = await resFilmes.json();
+      if (!resProjetos.ok) throw new Error(dataProjetos.error || "Erro ao carregar coleções.");
+      if (!resFilmes.ok) throw new Error(dataFilmes.error || "Erro ao carregar títulos.");
+      setProjetos(dataProjetos.projetos || []);
+      setFilmes(dataFilmes.filmes || []);
+      setErro(null);
     } catch (e) {
-      console.error(e);
+      setErro(e instanceof Error ? e.message : "Erro ao carregar coleções.");
     } finally {
       setCarregando(false);
     }
   }
 
+  useEffect(() => { carregar(); }, []);
+
+  const filmesPorProjeto = useMemo(() => {
+    const mapa = new Map<string, Filme[]>();
+    filmes.forEach((filme) => {
+      if (!filme.projeto_id) return;
+      mapa.set(filme.projeto_id, [...(mapa.get(filme.projeto_id) || []), filme]);
+    });
+    return mapa;
+  }, [filmes]);
+
+  function resetForm() {
+    setNome("");
+    setDescricao("");
+    setEmoji("✦");
+    setTema("");
+  }
+
+  function abrirCriacao() {
+    setEditando(null);
+    resetForm();
+    setErro(null);
+    setModalAberto(true);
+  }
+
+  function abrirEdicao(projeto: Projeto) {
+    setEditando(projeto);
+    setNome(projeto.nome);
+    setDescricao(projeto.descricao || "");
+    setEmoji(projeto.emoji || "✦");
+    setTema(projeto.tema || "");
+    setErro(null);
+    setModalAberto(true);
+  }
+
+  function fecharModal() {
+    setModalAberto(false);
+    setEditando(null);
+    resetForm();
+    setErro(null);
+  }
+
   async function salvar() {
     if (!nome.trim()) return;
     setSalvando(true);
+    setErro(null);
     try {
-      const method = modalEditar ? "PATCH" : "POST";
-      const url = modalEditar ? `/api/projetos/${modalEditar.id}` : "/api/projetos";
-      const res = await fetch(url, {
-        method,
-        body: JSON.stringify({ nome, descricao, emoji, tema: tema || null }),
+      const res = await fetch(editando ? `/api/projetos/${editando.id}` : "/api/projetos", {
+        method: editando ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nome: nome.trim(), descricao, emoji, tema: tema || null }),
       });
-      if (!res.ok) throw new Error("Erro ao salvar");
-      setModalCriar(false);
-      setModalEditar(null);
-      resetForm();
-      carregar();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao salvar coleção.");
+      fecharModal();
+      await carregar();
     } catch (e) {
-      alert("Erro ao salvar projeto");
+      setErro(e instanceof Error ? e.message : "Erro ao salvar coleção.");
     } finally {
       setSalvando(false);
     }
   }
 
-  async function deletar(id: string) {
-    if (!confirm("Tem certeza que quer deletar?")) return;
-    setDeletando(id);
+  async function deletar(projeto: Projeto) {
+    if (!confirm(`Deletar a coleção “${projeto.nome}”?`)) return;
+    setDeletando(projeto.id);
+    setErro(null);
     try {
-      const res = await fetch(`/api/projetos/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Erro ao deletar");
-      carregar();
+      const res = await fetch(`/api/projetos/${projeto.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao deletar coleção.");
+      await carregar();
     } catch (e) {
-      alert("Erro ao deletar projeto");
+      setErro(e instanceof Error ? e.message : "Erro ao deletar coleção.");
     } finally {
       setDeletando(null);
     }
   }
 
-  function resetForm() {
-    setNome("");
-    setDescricao("");
-    setEmoji("🎬");
-    setTema("");
-  }
-
-  function abrirEdicao(p: Projeto) {
-    setModalEditar(p);
-    setNome(p.nome);
-    setDescricao(p.descricao || "");
-    setEmoji(p.emoji);
-    setTema((p.tema as any) || "");
-    setModalCriar(true);
-  }
-
-  function fecharModal() {
-    setModalCriar(false);
-    setModalEditar(null);
-    resetForm();
-  }
-
   return (
     <AppShell>
-      <main className="min-h-dvh bg-surface">
-        <div className="px-4 py-8">
-        {/* Cabeçalho com estilo melhorado */}
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+      <section className="mb-8 mt-3 sm:mb-12 sm:mt-6">
+        <p className="eyebrow mb-3 text-[var(--accent-2)]">Maratonas, sagas e listas</p>
+        <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <h1 className="text-4xl font-bold">📁 Projetos</h1>
-            <p className="mt-2 text-base text-muted">Organize seus filmes em coleções temáticas</p>
+            <h1 className="page-title">Coleções</h1>
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">Universos inteiros organizados do seu jeito, com ordem, prioridades e progresso.</p>
           </div>
-          <button
-            onClick={() => {
-              resetForm();
-              setModalCriar(true);
-            }}
-            className="rounded-xl px-6 py-3 text-sm font-semibold text-white transition-all hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl"
-            style={{ background: "var(--accent)" }}
-          >
-            + Novo Projeto
-          </button>
+          <button onClick={abrirCriacao} className="btn-primary"><Plus size={17} /> Nova coleção</button>
         </div>
+      </section>
 
-        {/* Lista de Projetos */}
-        {carregando ? (
-          <div className="flex items-center gap-2 text-sm text-muted">
-            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-border border-t-[var(--accent)]" />
-            Carregando...
-          </div>
-        ) : projetos.length === 0 ? (
-          <div className="rounded-xl border-2 border-dashed border-border/50 p-12 text-center">
-            <p className="mb-3 text-5xl">📂</p>
-            <p className="text-base text-muted">Nenhum projeto. Crie o primeiro!</p>
-          </div>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {projetos.map((p) => {
-              const temaCfg = p.tema ? TEMAS[p.tema] : null;
-              return (
-                <div
-                  key={p.id}
-                  className="group overflow-hidden rounded-xl border border-border/50 transition-all hover:border-border hover:shadow-lg bg-card/50 backdrop-blur-sm"
-                >
-                  <Link href={`/projeto/${p.id}`} className="block p-5">
-                    <div
-                      className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl text-3xl transition-transform group-hover:scale-110"
-                      style={{
-                        background: temaCfg ? `${temaCfg.cor}20` : "rgba(255,255,255,0.1)",
-                        border: temaCfg ? `1px solid ${temaCfg.cor}30` : "1px solid rgba(255,255,255,0.2)",
-                      }}
-                    >
-                      {p.emoji}
-                    </div>
-                    <h3 className="text-lg font-bold group-hover:text-[var(--accent)] transition-colors">{p.nome}</h3>
-                    {p.descricao && <p className="mt-2 text-sm text-muted line-clamp-2">{p.descricao}</p>}
-                    {p.tema && temaCfg && (
-                      <div className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5" style={{ background: `${temaCfg.cor}15` }}>
-                        <span className="text-xs font-semibold" style={{ color: temaCfg.cor }}>
-                          {p.tema.toUpperCase()}
-                        </span>
-                      </div>
-                    )}
-                  </Link>
-                  <div className="border-t border-border/30 px-5 py-3 flex gap-2 bg-card/25">
-                    <button
-                      onClick={() => abrirEdicao(p)}
-                      className="flex-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]/20 hover:text-[var(--accent)]"
-                    >
-                      ✏️ Editar
-                    </button>
-                    <button
-                      onClick={() => deletar(p.id)}
-                      disabled={deletando === p.id}
-                      className="flex-1 rounded-lg px-2 py-2 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/20 disabled:opacity-50"
-                    >
-                      {deletando === p.id ? "Deletando..." : "🗑️ Deletar"}
-                    </button>
+      {erro && !modalAberto && <p role="alert" className="mb-5 text-sm text-red-500">{erro}</p>}
+      {carregando ? (
+        <div className="flex min-h-64 items-center justify-center"><span className="loading-ring" aria-label="Carregando" /></div>
+      ) : projetos.length === 0 ? (
+        <EstadoVazio
+          titulo="Crie a primeira coleção"
+          descricao="Reúna uma saga, organize uma maratona ou monte uma lista temática."
+          acao={<button onClick={abrirCriacao} className="btn-primary"><FolderPlus size={16} /> Criar coleção</button>}
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {projetos.map((projeto, index) => {
+            const titulos = filmesPorProjeto.get(projeto.id) || [];
+            const capa = titulos.find((f) => f.banner_url)?.banner_url;
+            const assistidos = titulos.filter((f) => f.status === "assistido").length;
+            const temaCfg = projeto.tema ? TEMAS[projeto.tema] : null;
+            return (
+              <article
+                key={projeto.id}
+                className={`group relative isolate flex min-h-[330px] flex-col overflow-hidden rounded-[26px] bg-[#111] text-white shadow-lg ${index === 0 && projetos.length > 2 ? "md:col-span-2" : ""}`}
+              >
+                {capa && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={capa} alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-65 transition-transform duration-700 group-hover:scale-105" />
+                )}
+                <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black via-black/50 to-black/10" />
+                <Link href={`/projeto/${projeto.id}`} className="flex flex-1 flex-col justify-between p-6 sm:p-7">
+                  <div className="flex items-start justify-between">
+                    <span className="flex h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 px-3 text-lg backdrop-blur-lg">{projeto.emoji || "✦"}</span>
+                    <ArrowUpRight size={21} className="text-white/70 transition-transform group-hover:translate-x-1 group-hover:-translate-y-1" />
                   </div>
+                  <div>
+                    {temaCfg && <p className="eyebrow mb-2" style={{ color: temaCfg.cor }}>{temaCfg.nome}</p>}
+                    <h2 className="max-w-[15ch] text-3xl font-semibold leading-[1.04] sm:text-4xl">{projeto.nome}</h2>
+                    {projeto.descricao && <p className="mt-3 line-clamp-2 max-w-lg text-sm leading-relaxed text-white/60">{projeto.descricao}</p>}
+                    <p className="mt-4 text-xs font-medium text-white/65">{titulos.length} {titulos.length === 1 ? "título" : "títulos"} · {assistidos} assistidos</p>
+                  </div>
+                </Link>
+                <div className="flex gap-2 border-t border-white/15 p-3">
+                  <button onClick={() => abrirEdicao(projeto)} className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-white"><Pencil size={13} /> Editar</button>
+                  <button onClick={() => deletar(projeto)} disabled={deletando === projeto.id} className="flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={13} />{deletando === projeto.id ? "Deletando..." : "Deletar"}</button>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Modal */}
-      {modalCriar && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-          onClick={(e) => e.target === e.currentTarget && fecharModal()}
-        >
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-2xl">
-            <h2 className="mb-6 text-2xl font-bold">
-              {modalEditar ? "✏️ Editar Projeto" : "✨ Novo Projeto"}
-            </h2>
-
-            <input
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              placeholder="Nome do projeto"
-              className="mb-4 w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm outline-none focus:border-[var(--accent)] transition-colors"
-            />
-
-            <input
-              value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
-              placeholder="Descrição (opcional)"
-              className="mb-4 w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm outline-none focus:border-[var(--accent)] transition-colors"
-            />
-
-            <div className="mb-4 flex items-center gap-3">
-              <input
-                value={emoji}
-                onChange={(e) => setEmoji(e.target.value)}
-                placeholder="🎬"
-                maxLength={2}
-                className="w-16 rounded-xl border border-border bg-surface px-4 py-3 text-2xl text-center outline-none focus:border-[var(--accent)] transition-colors"
-              />
-              <select
-                value={tema}
-                onChange={(e) => setTema(e.target.value as any)}
-                className="flex-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm outline-none focus:border-[var(--accent)] transition-colors"
-              >
-                <option value="">Sem tema</option>
-                <option value="mcu">🦸 Marvel (MCU)</option>
-                <option value="hp">🧙 Harry Potter</option>
-                <option value="sw">⚔️ Star Wars</option>
-                <option value="lotr">💍 Senhor dos Anéis</option>
-              </select>
-            </div>
-
-            <div className="flex gap-3">
-              <button
-                onClick={fecharModal}
-                className="flex-1 rounded-xl border border-border px-4 py-3 text-sm font-medium transition-colors hover:bg-surface-alt"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={salvar}
-                disabled={salvando || !nome.trim()}
-                className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold text-white transition-all disabled:opacity-50"
-                style={{ background: "var(--accent)" }}
-              >
-                {salvando ? "Salvando..." : "Salvar"}
-              </button>
-            </div>
-          </div>
+              </article>
+            );
+          })}
         </div>
       )}
-      </main>
+
+      <Modal aberto={modalAberto} onClose={fecharModal} titulo={editando ? "Editar coleção" : "Nova coleção"}>
+        <form onSubmit={(e) => { e.preventDefault(); salvar(); }} className="flex flex-col gap-4">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">Nome
+            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Marvel até o fim" className="px-3" autoFocus />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">Descrição
+            <textarea value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Qual é a ideia desta maratona?" className="resize-none p-3" rows={3} />
+          </label>
+          <div className="grid grid-cols-[80px_1fr] gap-3">
+            <label className="flex flex-col gap-1.5 text-sm font-medium">Símbolo
+              <input value={emoji} onChange={(e) => setEmoji(e.target.value)} maxLength={4} className="px-2 text-center text-xl" aria-label="Símbolo da coleção" />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">Universo
+              <select value={tema || ""} onChange={(e) => setTema(e.target.value as TemaProjeto | "")} className="px-3">
+                <option value="">Personalizado</option>
+                <option value="mcu">Marvel</option>
+                <option value="hp">Harry Potter</option>
+                <option value="sw">Star Wars</option>
+                <option value="lotr">Senhor dos Anéis</option>
+              </select>
+            </label>
+          </div>
+          {erro && <p role="alert" className="text-sm text-red-500">{erro}</p>}
+          <div className="mt-2 flex gap-2.5">
+            <button type="button" onClick={fecharModal} className="btn-secondary flex-1">Cancelar</button>
+            <button type="submit" disabled={salvando || !nome.trim()} className="btn-primary flex-1">{salvando ? "Salvando..." : "Salvar coleção"}</button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }
