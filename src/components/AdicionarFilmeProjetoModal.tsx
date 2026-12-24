@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Sparkles } from "lucide-react";
 import type { Filme, Prioridade } from "@/lib/types";
 import { PRIORIDADES } from "@/lib/types";
 
@@ -286,7 +287,7 @@ export default function AdicionarFilmeProjetoModal({
     >
       <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <h2 className="mb-5 text-2xl font-bold">
-          {filmeEditando ? "✏️ Editar Filme" : "🎬 Adicionar Filme"}
+          {filmeEditando ? "Editar título" : "Adicionar à coleção"}
         </h2>
 
         <input
@@ -301,7 +302,7 @@ export default function AdicionarFilmeProjetoModal({
           disabled={!titulo.trim() || preenchendo}
           className="mb-4 w-full rounded-xl bg-[var(--accent)]/20 px-4 py-2.5 text-sm font-semibold text-[var(--accent)] transition-all hover:bg-[var(--accent)]/30 disabled:opacity-50"
         >
-          {preenchendo ? "Preenchendo com IA..." : "🤖 Preencher com IA"}
+          {preenchendo ? "Preenchendo com IA..." : <span className="inline-flex items-center gap-2"><Sparkles size={15} /> Preencher com IA</span>}
         </button>
 
         <input
@@ -354,7 +355,7 @@ export default function AdicionarFilmeProjetoModal({
                 }`}
                 style={prioridade === p ? { background: PRIORIDADES[p].cor } : {}}
               >
-                {PRIORIDADES[p].emoji} {PRIORIDADES[p].label}
+                <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: PRIORIDADES[p].cor }} />{PRIORIDADES[p].label}</span>
               </button>
             ))}
           </div>
@@ -419,7 +420,7 @@ export default function AdicionarFilmeProjetoModal({
 
         {!filmeEditando && (
           <div className="mb-4 rounded-xl border border-dashed border-border p-4">
-            <p className="text-sm font-semibold">📸 Adicionar em lote</p>
+            <p className="text-sm font-semibold">Adicionar em lote</p>
             <p className="mt-1 text-xs text-muted">
               Manda um print com a lista de filmes que a IA identifica todos e adiciona
               já preenchidos, em blocos de {TAMANHO_BLOCO}.
@@ -446,7 +447,7 @@ export default function AdicionarFilmeProjetoModal({
               disabled={!printLote || processandoLote}
               className="mt-3 w-full rounded-xl bg-[var(--accent)]/20 px-4 py-2.5 text-sm font-semibold text-[var(--accent)] transition-all hover:bg-[var(--accent)]/30 disabled:opacity-50"
             >
-              {processandoLote ? "Processando..." : "🤖 Adicionar filmes do print"}
+              <span className="inline-flex items-center justify-center gap-2"><Sparkles size={15} />{processandoLote ? "Processando..." : "Adicionar filmes do print"}</span>
             </button>
 
             {progressoLote && (
