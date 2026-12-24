@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Sparkles } from "lucide-react";
 import Modal from "./Modal";
 import type { StatusFilme, Usuario } from "@/lib/types";
 import { api } from "@/lib/api";
@@ -144,7 +145,7 @@ export default function FilmeFormModal({
           disabled={!titulo.trim() || preenchendo}
           className="rounded-app bg-[var(--accent)]/15 px-4 py-2.5 text-sm font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/25 disabled:opacity-50"
         >
-          {preenchendo ? "Preenchendo com IA..." : "🤖 Preencher com IA"}
+          {preenchendo ? "Preenchendo com IA..." : <span className="inline-flex items-center gap-2"><Sparkles size={16} /> Preencher com IA</span>}
         </button>
 
         <div className="grid grid-cols-2 gap-3">
