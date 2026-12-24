@@ -1,99 +1,54 @@
+import { Sparkles, Star } from "lucide-react";
 import type { Filme } from "@/lib/types";
 import { media, PRIORIDADES } from "@/lib/types";
-import AvaliacaoBadge from "./AvaliacaoBadge";
-import BotaoAssistir from "./BotaoAssistir";
 import PosterFilme from "./PosterFilme";
 
 export default function FilmeCard({
   filme,
+  onOpen,
   rodape,
 }: {
   filme: Filme;
+  onOpen: () => void;
   rodape?: React.ReactNode;
 }) {
-  const m = filme.status === "assistido" ? media(filme) : null;
+  const notaMedia = filme.status === "assistido" ? media(filme) : null;
+  const metadados = [filme.ano, filme.genero?.split(",")[0], filme.plataforma]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <div className="flex items-stretch overflow-hidden rounded-app border border-border bg-card shadow-sm">
-      <PosterFilme url={filme.banner_url} titulo={filme.titulo} ano={filme.ano} />
-
-      <div className="flex min-w-0 flex-1 flex-col gap-2 p-4">
-        {/* Título e badge em linhas separadas: lado a lado, o badge ("Vale
-            cada segundo · 10.0") comia quase toda a largura da coluna no
-            celular e sobrava uma tira para o título, que quebrava letra a
-            letra. */}
-        <div className="min-w-0">
-          <h3 className="font-semibold leading-snug break-words">{filme.titulo}</h3>
-          <p className="text-xs text-muted break-words">
-            {filme.categoria}
-            {filme.genero ? ` · ${filme.genero}` : ""}
-            {filme.plataforma ? ` · ${filme.plataforma}` : ""}
-          </p>
+    <article className="movie-card">
+      <button type="button" onClick={onOpen} className="block w-full text-left" aria-label={`Abrir ${filme.titulo}`}>
+        <div className="relative">
+          <PosterFilme url={filme.banner_url} titulo={filme.titulo} />
+          {notaMedia !== null && (
+            <span className="poster-score"><Star size={12} fill="currentColor" />{notaMedia.toFixed(1)}</span>
+          )}
+          {filme.prioridade && (
+            <span
+              className="absolute left-2.5 top-2.5 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[9px] font-bold text-white backdrop-blur-md"
+              style={{ boxShadow: `inset 3px 0 0 ${PRIORIDADES[filme.prioridade].cor}` }}
+            >
+              {PRIORIDADES[filme.prioridade].label}
+            </span>
+          )}
         </div>
+        <div className="px-0.5 pt-3">
+          <h3 className="line-clamp-2 text-[13px] font-semibold leading-[1.35] tracking-[-0.025em] sm:text-sm">
+            {filme.titulo}
+          </h3>
+          <p className="mt-1 truncate text-[11px] text-muted sm:text-xs">{metadados || filme.categoria}</p>
+        </div>
+      </button>
 
-        {filme.status === "assistido" && (
-          <div className="w-fit">
-            <AvaliacaoBadge media={m} />
-          </div>
-        )}
-
-        {filme.prioridade && (
-          <span
-            className="inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
-            style={{
-              background: `${PRIORIDADES[filme.prioridade].cor}22`,
-              color: PRIORIDADES[filme.prioridade].cor,
-            }}
-          >
-            {PRIORIDADES[filme.prioridade].emoji}{" "}
-            {PRIORIDADES[filme.prioridade].label}
-          </span>
-        )}
-
-        {filme.status === "assistido" && (
-          <div className="flex gap-4 text-sm">
-            <span>
-              Brunno:{" "}
-              <strong>
-                {filme.nota_brunno !== null ? filme.nota_brunno.toFixed(1) : "—"}
-              </strong>
-            </span>
-            <span>
-              Paloma:{" "}
-              <strong>
-                {filme.nota_paloma !== null ? filme.nota_paloma.toFixed(1) : "—"}
-              </strong>
-            </span>
-          </div>
-        )}
-
-        {filme.indicado_por && (
-          <p className="text-xs text-muted">
-            Indicação de{" "}
-            <strong>{filme.indicado_por === "brunno" ? "Brunno" : "Paloma"}</strong>
-          </p>
-        )}
-
-        {/* Por que a IA sugeriu. É o melhor do app — não sumir com isso. */}
-        {filme.origem === "ia" && filme.motivo_ia && (
-          <p
-            className="rounded-app px-3 py-2 text-xs leading-relaxed"
-            style={{ background: "var(--accent-soft)", color: "var(--ia-text-color)" }}
-          >
-            ✨ {filme.motivo_ia}
-          </p>
-        )}
-
-        {filme.sinopse && !filme.motivo_ia && (
-          <p className="line-clamp-2 text-xs text-muted">{filme.sinopse}</p>
-        )}
-
-        {filme.link_streaming && (
-          <BotaoAssistir linkStreaming={filme.link_streaming} tamanho="pequeno" />
-        )}
-
-        {rodape && <div className="mt-auto pt-1">{rodape}</div>}
-      </div>
-    </div>
+      {filme.origem === "ia" && filme.motivo_ia && (
+        <p className="mx-0.5 mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
+          <Sparkles size={13} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+          <span className="line-clamp-3">{filme.motivo_ia}</span>
+        </p>
+      )}
+      {rodape && <div className="mt-3 px-0.5">{rodape}</div>}
+    </article>
   );
 }

@@ -1,43 +1,82 @@
 "use client";
 
+import { useEffect, useId } from "react";
+import { X } from "lucide-react";
+
 export default function Modal({
   aberto,
   onClose,
   titulo,
   children,
+  variante = "padrao",
 }: {
   aberto: boolean;
   onClose: () => void;
   titulo: string;
   children: React.ReactNode;
+  variante?: "padrao" | "cinema";
 }) {
+  const tituloId = useId();
+
+  useEffect(() => {
+    if (!aberto) return;
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function aoPressionar(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", aoPressionar);
+    return () => {
+      document.body.style.overflow = overflowAnterior;
+      window.removeEventListener("keydown", aoPressionar);
+    };
+  }, [aberto, onClose]);
+
   if (!aberto) return null;
+  const cinema = variante === "cinema";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
+      className="modal-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/65 sm:items-center sm:p-5"
       onClick={onClose}
     >
-      {/* No celular abre como uma folha subindo da parte de baixo (padrão iOS);
-          no desktop vira um modal centralizado normal. */}
       <div
-        className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-border bg-card p-6 pb-safe shadow-xl sm:rounded-app sm:max-h-[90vh]"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        className={`modal-panel scrollbar-fina relative max-h-[94dvh] w-full overflow-y-auto border border-border bg-card pb-safe shadow-2xl sm:max-h-[92dvh] sm:pb-0 ${
+          cinema
+            ? "max-w-4xl overflow-hidden rounded-t-[28px] sm:rounded-[28px]"
+            : "max-w-lg rounded-t-[26px] p-5 sm:rounded-[26px] sm:p-7"
+        }`}
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="mb-1 flex justify-center sm:hidden">
-          <span className="h-1.5 w-10 rounded-full" style={{ background: "var(--border)" }} />
-        </div>
-        <div className="mb-4 mt-3 flex items-center justify-between sm:mt-0">
-          <h2 className="text-lg font-semibold">{titulo}</h2>
-          <button
-            onClick={onClose}
-            className="rounded-app px-2 py-1 text-muted active:opacity-60"
-            aria-label="Fechar"
-          >
-            ✕
-          </button>
-        </div>
-        {children}
+        {cinema ? (
+          <>
+            <h2 id={tituloId} className="sr-only">{titulo}</h2>
+            <button
+              onClick={onClose}
+              className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/35 text-white backdrop-blur-xl"
+              aria-label="Fechar"
+            >
+              <X size={19} />
+            </button>
+            {children}
+          </>
+        ) : (
+          <>
+            <div className="mb-2 flex justify-center sm:hidden">
+              <span className="h-1 w-10 rounded-full bg-border" />
+            </div>
+            <div className="mb-5 mt-2 flex items-center justify-between gap-4 sm:mt-0">
+              <h2 id={tituloId} className="font-display text-xl font-semibold">{titulo}</h2>
+              <button onClick={onClose} className="btn-icon h-10 min-h-10 w-10" aria-label="Fechar">
+                <X size={18} />
+              </button>
+            </div>
+            {children}
+          </>
+        )}
       </div>
     </div>
   );
