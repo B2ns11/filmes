@@ -1,121 +1,85 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { ArrowLeft, Check, ListFilter, Pencil, Plus, Star } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import AdicionarFilmeProjetoModal from "@/components/AdicionarFilmeProjetoModal";
 import MarcarAssistidoModal from "@/components/MarcarAssistidoModal";
-import PosterFilme from "@/components/PosterFilme";
+import FilmeDetailModal from "@/components/FilmeDetailModal";
+import FilmeCard from "@/components/FilmeCard";
+import Modal from "@/components/Modal";
+import { EstadoVazio } from "@/components/Interface";
 import type { Projeto, Filme, Prioridade } from "@/lib/types";
 import { media, PRIORIDADES } from "@/lib/types";
 
-const TEMAS: Record<string, { cor: string; bg: string }> = {
-  mcu: { cor: "#E23636", bg: "linear-gradient(135deg, rgba(226,54,54,0.08) 0%, rgba(226,54,54,0.02) 100%)" },
-  hp: { cor: "#7B2CBF", bg: "linear-gradient(135deg, rgba(123,44,191,0.08) 0%, rgba(123,44,191,0.02) 100%)" },
-  sw: { cor: "#FFE81F", bg: "linear-gradient(135deg, rgba(255,232,31,0.08) 0%, rgba(255,232,31,0.02) 100%)" },
-  lotr: { cor: "#C9A227", bg: "linear-gradient(135deg, rgba(201,162,39,0.08) 0%, rgba(201,162,39,0.02) 100%)" },
+const TEMAS: Record<string, { cor: string; nome: string }> = {
+  mcu: { cor: "#e26a52", nome: "Marvel" },
+  hp: { cor: "#b397d8", nome: "Harry Potter" },
+  sw: { cor: "#e7d46a", nome: "Star Wars" },
+  lotr: { cor: "#c9a227", nome: "Senhor dos Anéis" },
 };
 
-type Ordem = "adicionado" | "lancamento_asc" | "lancamento_desc";
-
-const ORDENS: { valor: Ordem; label: string }[] = [
-  { valor: "adicionado", label: "Adicionados" },
-  { valor: "lancamento_asc", label: "↑ Mais antigos" },
-  { valor: "lancamento_desc", label: "↓ Mais recentes" },
-];
+type Ordem = "adicionado" | "lancamento_asc" | "lancamento_desc" | "titulo";
 
 export default function ProjetoPage() {
-  const { id } = useParams();
+  const params = useParams();
+  const id = typeof params.id === "string" ? params.id : "";
   const [projeto, setProjeto] = useState<Projeto | null>(null);
   const [filmes, setFilmes] = useState<Filme[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<"assistido" | "para_assistir">("assistido");
   const [modalAberto, setModalAberto] = useState(false);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [filmeEditando, setFilmeEditando] = useState<Filme | null>(null);
-  const [deletando, setDeletando] = useState<string | null>(null);
+  const [filmeDetail, setFilmeDetail] = useState<Filme | null>(null);
   const [filmeMarcarAssistido, setFilmeMarcarAssistido] = useState<Filme | null>(null);
   const [ordem, setOrdem] = useState<Ordem>("adicionado");
   const [filtroFarol, setFiltroFarol] = useState<Prioridade | "todos">("todos");
 
-  const temaCfg = projeto?.tema ? TEMAS[projeto.tema] : null;
-
-  useEffect(() => {
-    carregar();
-  }, [id]);
-
   async function carregar() {
+    if (!id) return;
     setCarregando(true);
     try {
-      const [projRes, filmesRes] = await Promise.all([
+      const [resProjeto, resFilmes] = await Promise.all([
         fetch(`/api/projetos/${id}`),
         fetch(`/api/filmes?projetoId=${id}`),
       ]);
-      const projData = await projRes.json();
-      const filmesData = await filmesRes.json();
-      setProjeto(projData.projeto);
-      setFilmes(filmesData.filmes);
+      const dataProjeto = await resProjeto.json();
+      const dataFilmes = await resFilmes.json();
+      if (!resProjeto.ok) throw new Error(dataProjeto.error || "Coleção não encontrada.");
+      if (!resFilmes.ok) throw new Error(dataFilmes.error || "Erro ao carregar títulos.");
+      setProjeto(dataProjeto.projeto);
+      setFilmes(dataFilmes.filmes || []);
+      setErro(null);
     } catch (e) {
-      console.error(e);
+      setErro(e instanceof Error ? e.message : "Erro ao carregar coleção.");
     } finally {
       setCarregando(false);
     }
   }
 
-  async function deletarFilme(filmeId: string) {
-    if (!confirm("Tem certeza que quer deletar?")) return;
-    setDeletando(filmeId);
-    try {
-      const res = await fetch(`/api/filmes/${filmeId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Erro ao deletar");
-      carregar();
-    } catch (e) {
-      alert("Erro ao deletar filme");
-      console.error(e);
-    } finally {
-      setDeletando(null);
-    }
-  }
-
-  function abrirEdicao(filme: Filme) {
-    setFilmeEditando(filme);
-    setModalAberto(true);
-  }
-
-  function fecharModal() {
-    setModalAberto(false);
-    setFilmeEditando(null);
-  }
+  useEffect(() => { carregar(); }, [id]);
 
   const stats = useMemo(() => {
     const assistidos = filmes.filter((f) => f.status === "assistido");
-    const paraAssistir = filmes.filter((f) => f.status === "para_assistir");
-    const notas = assistidos
-      .map((f) => media(f))
-      .filter((n): n is number => n !== null);
-
+    const notas = assistidos.map(media).filter((n): n is number => n !== null);
     return {
       assistidos: assistidos.length,
-      paraAssistir: paraAssistir.length,
-      total: filmes.length,
-      media: notas.length > 0 ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1) : "—",
-      percentual: filmes.length > 0 ? Math.round((assistidos.length / filmes.length) * 100) : 0,
+      paraAssistir: filmes.filter((f) => f.status === "para_assistir").length,
+      media: notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1) : "—",
+      percentual: filmes.length ? Math.round((assistidos.length / filmes.length) * 100) : 0,
     };
   }, [filmes]);
 
   const filmesDaAba = useMemo(() => {
-    const lista = filmes.filter(
-      (f) =>
-        f.status === aba &&
-        (filtroFarol === "todos" || f.prioridade === filtroFarol)
-    );
+    const lista = filmes.filter((f) => f.status === aba && (filtroFarol === "todos" || f.prioridade === filtroFarol));
     if (ordem === "adicionado") return lista;
-
-    const direcao = ordem === "lancamento_asc" ? 1 : -1;
-    // Array.sort é estável, então filmes do mesmo ano mantêm a ordem em que
-    // foram adicionados em vez de embaralhar a cada render.
-    return lista.sort((a, b) => {
-      // Sem ano vai sempre pro fim, nas duas direções.
+    return [...lista].sort((a, b) => {
+      if (ordem === "titulo") return a.titulo.localeCompare(b.titulo, "pt-BR");
+      const direcao = ordem === "lancamento_asc" ? 1 : -1;
       if (a.ano === null && b.ano === null) return 0;
       if (a.ano === null) return 1;
       if (b.ano === null) return -1;
@@ -123,7 +87,6 @@ export default function ProjetoPage() {
     });
   }, [filmes, aba, ordem, filtroFarol]);
 
-  /** Quantos filmes da aba atual têm cada cor do farol. */
   const contagemFarol = useMemo(() => {
     const daAba = filmes.filter((f) => f.status === aba);
     return {
@@ -134,336 +97,145 @@ export default function ProjetoPage() {
     };
   }, [filmes, aba]);
 
-  const temFarol =
-    contagemFarol.obrigatorio + contagemFarol.recomendado + contagemFarol.pular > 0;
+  const temaCfg = projeto?.tema ? TEMAS[projeto.tema] : null;
+  const capa = filmes.find((f) => f.banner_url)?.banner_url;
 
-  if (carregando || !projeto) {
+  function abrirAdicao() {
+    setFilmeEditando(null);
+    setModalAberto(true);
+  }
+
+  function abrirEdicao(filme: Filme) {
+    setFilmeEditando(filme);
+    setModalAberto(true);
+  }
+
+  if (carregando) {
+    return <AppShell><div className="flex min-h-[60dvh] items-center justify-center"><span className="loading-ring" aria-label="Carregando" /></div></AppShell>;
+  }
+
+  if (!projeto) {
     return (
       <AppShell>
-        <main className="min-h-dvh bg-surface">
-          <div className="px-4 py-6">
-            <div className="flex items-center gap-2 text-sm text-muted">
-              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-border border-t-[var(--accent)]" />
-              Carregando...
-            </div>
-          </div>
-        </main>
+        <EstadoVazio titulo="Coleção não encontrada" descricao={erro || "Ela pode ter sido removida."} acao={<Link href="/projetos" className="btn-secondary"><ArrowLeft size={16} /> Voltar às coleções</Link>} />
       </AppShell>
     );
   }
 
   return (
     <AppShell>
-      <main className="min-h-dvh bg-surface">
-      {/* Cabeçalho com fundo temático */}
-      <div style={{ background: temaCfg?.bg }} className="border-b border-border/50">
-        <div className="px-4 py-8">
-          <Link href="/projetos" className="mb-6 inline-flex items-center gap-1 text-sm text-muted hover:text-ink transition-colors">
-            ← Voltar aos Projetos
-          </Link>
+      <Link href="/projetos" className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-muted transition-colors hover:text-ink"><ArrowLeft size={16} /> Coleções</Link>
 
-          <div className="flex items-start gap-5">
-            <div
-              className="flex h-20 w-20 items-center justify-center rounded-2xl text-5xl flex-shrink-0 shadow-lg"
-              style={{ background: `${temaCfg?.cor}20`, border: `2px solid ${temaCfg?.cor}30` }}
-            >
-              {projeto.emoji}
-            </div>
-            <div className="flex-1">
-              <h1 className="text-4xl font-bold">{projeto.nome}</h1>
-              {projeto.descricao && <p className="mt-2 text-base text-muted">{projeto.descricao}</p>}
-              {projeto.tema && temaCfg && (
-                <div className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5" style={{ background: `${temaCfg.cor}15` }}>
-                  <span className="text-xs font-semibold" style={{ color: temaCfg.cor }}>
-                    🎬 {projeto.tema.toUpperCase()}
-                  </span>
-                </div>
-              )}
-            </div>
+      <section className="relative isolate mb-8 overflow-hidden rounded-[28px] bg-[#111] text-white sm:mb-12">
+        {capa && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={capa} alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-45" />
+        )}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black via-black/65 to-black/25" />
+        <div className="p-6 sm:p-9 lg:p-12">
+          <div className="flex min-h-[250px] flex-col justify-end sm:min-h-[290px]">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/10 text-xl backdrop-blur-lg">{projeto.emoji || "✦"}</div>
+            {temaCfg && <p className="eyebrow mb-2" style={{ color: temaCfg.cor }}>{temaCfg.nome}</p>}
+            <h1 className="max-w-[16ch] text-4xl font-semibold leading-[1.02] sm:text-6xl">{projeto.nome}</h1>
+            {projeto.descricao && <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/60">{projeto.descricao}</p>}
           </div>
 
-          {/* Stats Cards */}
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { label: "Assistidos", value: stats.assistidos, icon: "👁️" },
-              { label: "Na Fila", value: stats.paraAssistir, icon: "📋" },
-              { label: "Média", value: stats.media, icon: "⭐" },
-              { label: "Concluído", value: `${stats.percentual}%`, icon: "✅" },
-            ].map((stat, i) => (
-              <div
-                key={i}
-                className="rounded-xl border border-border/50 bg-card/50 p-4 backdrop-blur-sm hover:border-border transition-colors"
-                style={{ borderColor: temaCfg ? `${temaCfg.cor}20` : undefined }}
-              >
-                <p className="text-xs text-muted mb-1">{stat.icon} {stat.label}</p>
-                <p className="text-3xl font-bold" style={{ color: temaCfg?.cor }}>
-                  {stat.value}
-                </p>
-              </div>
-            ))}
+          <div className="mt-8 grid grid-cols-2 gap-5 border-t border-white/15 pt-6 sm:grid-cols-4">
+            <div><p className="text-xs text-white/45">Assistidos</p><p className="mt-1 font-display text-2xl font-semibold">{stats.assistidos}</p></div>
+            <div><p className="text-xs text-white/45">Na fila</p><p className="mt-1 font-display text-2xl font-semibold">{stats.paraAssistir}</p></div>
+            <div><p className="text-xs text-white/45">Média</p><p className="mt-1 inline-flex items-center gap-1.5 font-display text-2xl font-semibold"><Star size={16} fill="currentColor" />{stats.media}</p></div>
+            <div><p className="text-xs text-white/45">Concluído</p><p className="mt-1 font-display text-2xl font-semibold">{stats.percentual}%</p></div>
           </div>
+          <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-white transition-all" style={{ width: `${stats.percentual}%` }} /></div>
         </div>
-      </div>
+      </section>
 
-      {/* Conteúdo */}
-      <div className="px-4 py-8">
-        {/* Cabeçalho com Abas e Botão */}
-        <div className="mb-8 flex items-center justify-between gap-4">
-          {/* Abas estilizadas */}
-          <div className="flex gap-3 border-b border-border/50">
-          {(["assistido", "para_assistir"] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setAba(tab)}
-              className={`px-5 py-3 text-sm font-semibold rounded-t-xl transition-all ${
-                aba === tab
-                  ? "text-ink"
-                  : "text-muted hover:text-ink"
-              }`}
-              style={
-                aba === tab
-                  ? {
-                      background: `${temaCfg?.cor}15`,
-                      borderBottom: `3px solid ${temaCfg?.cor}`,
-                      color: temaCfg?.cor
-                    }
-                  : {}
-              }
-            >
-              {tab === "assistido" ? "👁️ Assistidos" : "📋 Assistir"}
-            </button>
-          ))}
-          </div>
-
-          {/* Botão Adicionar Filme */}
-          {aba === "para_assistir" && (
-            <button
-              onClick={() => setModalAberto(true)}
-              className="shrink-0 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-all hover:scale-105 active:scale-95"
-              style={{ background: "var(--accent)" }}
-            >
-              + Adicionar
-            </button>
-          )}
-        </div>
-
-        {/* Farol — só aparece se algum filme da aba tiver prioridade */}
-        {temFarol && (
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted">Farol:</span>
-            <button
-              onClick={() => setFiltroFarol("todos")}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                filtroFarol === "todos"
-                  ? "text-white"
-                  : "border border-border text-muted hover:text-ink"
-              }`}
-              style={
-                filtroFarol === "todos"
-                  ? { background: temaCfg?.cor ?? "var(--accent)" }
-                  : {}
-              }
-            >
-              Todos ({contagemFarol.todos})
-            </button>
-            {(Object.keys(PRIORIDADES) as Prioridade[]).map((p) => (
+      <section>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-full border border-border bg-surface-alt p-1" role="tablist" aria-label="Status dos títulos">
+            {(["assistido", "para_assistir"] as const).map((tab) => (
               <button
-                key={p}
-                onClick={() => setFiltroFarol(p)}
-                disabled={contagemFarol[p] === 0}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
-                  filtroFarol === p
-                    ? "text-white"
-                    : "border border-border text-muted hover:text-ink"
-                }`}
-                style={filtroFarol === p ? { background: PRIORIDADES[p].cor } : {}}
+                key={tab}
+                role="tab"
+                aria-selected={aba === tab}
+                onClick={() => setAba(tab)}
+                className="min-h-10 rounded-full px-4 text-xs font-semibold transition-colors sm:px-5 sm:text-sm"
+                style={{ background: aba === tab ? "var(--ink)" : "transparent", color: aba === tab ? "var(--surface)" : "var(--muted)" }}
               >
-                {PRIORIDADES[p].emoji} {PRIORIDADES[p].label} ({contagemFarol[p]})
+                {tab === "assistido" ? `Assistidos · ${stats.assistidos}` : `Para assistir · ${stats.paraAssistir}`}
               </button>
             ))}
           </div>
-        )}
-
-        {/* Ordenação — vale para as duas abas */}
-        {(filmesDaAba.length > 0 || filtroFarol !== "todos") && (
-          <div className="mb-6 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted">Ordenar por:</span>
-            {ORDENS.map(({ valor, label }) => (
-              <button
-                key={valor}
-                onClick={() => setOrdem(valor)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
-                  ordem === valor
-                    ? "text-white"
-                    : "border border-border text-muted hover:text-ink"
-                }`}
-                style={
-                  ordem === valor
-                    ? { background: temaCfg?.cor ?? "var(--accent)" }
-                    : {}
-                }
-              >
-                {label}
-              </button>
-            ))}
+          <div className="flex gap-2">
+            <button onClick={() => setFiltrosAbertos(true)} className="btn-secondary px-3" aria-label="Filtrar e ordenar coleção">
+              <ListFilter size={16} /><span className="hidden sm:inline">Filtrar e ordenar</span>
+              {filtroFarol !== "todos" && <span className="h-2 w-2 rounded-full" style={{ background: PRIORIDADES[filtroFarol].cor }} />}
+            </button>
+            {aba === "para_assistir" && <button onClick={abrirAdicao} className="btn-primary"><Plus size={16} /><span className="hidden sm:inline">Adicionar</span></button>}
           </div>
-        )}
+        </div>
 
-        {/* Lista de filmes */}
+        {erro && <p role="alert" className="mb-5 text-sm text-red-500">{erro}</p>}
         {filmesDaAba.length === 0 ? (
-          <div className="rounded-xl border-2 border-dashed border-border/50 p-12 text-center">
-            <p className="text-2xl mb-2">🎬</p>
-            {filtroFarol === "todos" ? (
-              <p className="text-sm text-muted">Nenhum filme nesta seção</p>
-            ) : (
-              <>
-                <p className="text-sm text-muted">
-                  Nenhum filme {PRIORIDADES[filtroFarol].emoji}{" "}
-                  {PRIORIDADES[filtroFarol].label.toLowerCase()} nesta seção
-                </p>
-                <button
-                  onClick={() => setFiltroFarol("todos")}
-                  className="mt-3 text-xs font-medium text-[var(--accent)] hover:underline"
-                >
-                  Limpar filtro
-                </button>
-              </>
-            )}
-          </div>
+          <EstadoVazio
+            titulo={filtroFarol === "todos" ? "Nenhum título nesta seção" : "Nenhum título com este farol"}
+            descricao={filtroFarol === "todos" ? (aba === "para_assistir" ? "Adicione filmes à maratona para começar." : "Os títulos assistidos desta coleção aparecem aqui.") : "Escolha outro farol ou limpe o filtro."}
+            acao={filtroFarol !== "todos" ? <button onClick={() => setFiltroFarol("todos")} className="btn-secondary">Limpar filtro</button> : aba === "para_assistir" ? <button onClick={abrirAdicao} className="btn-primary"><Plus size={16} /> Adicionar título</button> : undefined}
+          />
         ) : (
-          <div className="space-y-4">
-            {filmesDaAba.map((f) => (
-              <div
-                key={f.id}
-                onClick={() => {
-                  if (aba === "para_assistir") {
-                    setFilmeMarcarAssistido(f);
-                  }
-                }}
-                className={`flex items-stretch rounded-2xl border border-border/50 bg-card/50 overflow-hidden hover:border-border hover:shadow-lg transition-all backdrop-blur-sm ${aba === "para_assistir" ? "cursor-pointer" : ""}`}
-              >
-                <PosterFilme url={f.banner_url} titulo={f.titulo} ano={f.ano} />
-
-                {/* Conteúdo do lado direito */}
-                <div className="flex min-w-0 flex-1 flex-col p-4">
-                  <h3 className="font-bold text-base sm:text-lg line-clamp-2">
-                    {f.titulo}
-                  </h3>
-
-                  {f.prioridade && (
-                    <span
-                      className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                      style={{
-                        background: `${PRIORIDADES[f.prioridade].cor}22`,
-                        color: PRIORIDADES[f.prioridade].cor,
-                      }}
-                    >
-                      {PRIORIDADES[f.prioridade].emoji}{" "}
-                      {PRIORIDADES[f.prioridade].label}
-                    </span>
-                  )}
-
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                    {f.fase && <span>🏷️ {f.fase}</span>}
-                    {f.genero && <span className="truncate">🎭 {f.genero}</span>}
-                    {f.plataforma && <span>📺 {f.plataforma}</span>}
+          <div className="movie-grid">
+            {filmesDaAba.map((filme) => (
+              <FilmeCard
+                key={filme.id}
+                filme={filme}
+                onOpen={() => setFilmeDetail(filme)}
+                rodape={aba === "para_assistir" ? (
+                  <div className="flex gap-1.5">
+                    <button onClick={() => setFilmeMarcarAssistido(filme)} className="btn-secondary min-h-9 flex-1 px-2 py-2 text-[11px]"><Check size={13} /> Assistido</button>
+                    <button onClick={() => abrirEdicao(filme)} className="btn-secondary min-h-9 w-9 px-0 py-2" aria-label={`Editar ${filme.titulo}`}><Pencil size={13} /></button>
                   </div>
-
-                  {f.sinopse && (
-                    <p className="mt-2 text-xs sm:text-sm text-muted line-clamp-2">
-                      {f.sinopse}
-                    </p>
-                  )}
-
-                  {/* Notas */}
-                  {(f.nota_brunno !== null || f.nota_paloma !== null) && (
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                      {f.nota_brunno !== null && (
-                        <span>
-                          Brunno <span className="font-bold text-ink">{f.nota_brunno.toFixed(1)}</span> ⭐
-                        </span>
-                      )}
-                      {f.nota_paloma !== null && (
-                        <span>
-                          Paloma <span className="font-bold text-ink">{f.nota_paloma.toFixed(1)}</span> ⭐
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {f.link_streaming && (
-                    <a
-                      href={f.link_streaming}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="mt-2 inline-flex w-fit items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
-                    >
-                      🔗 Assistir{f.plataforma ? ` em ${f.plataforma}` : ""}
-                    </a>
-                  )}
-
-                  {/* Botões */}
-                  {aba === "para_assistir" && (
-                    <div className="mt-auto flex gap-2 pt-3">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFilmeMarcarAssistido(f);
-                        }}
-                        className="flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-                        style={{ background: "var(--accent)" }}
-                      >
-                        ✅ <span className="hidden sm:inline">Marcar </span>Assistido
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          abrirEdicao(f);
-                        }}
-                        aria-label="Editar filme"
-                        className="shrink-0 rounded-lg border border-border px-3 py-2 text-xs font-medium transition-colors hover:bg-[var(--accent)]/15 hover:text-[var(--accent)]"
-                      >
-                        ✏️
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deletarFilme(f.id);
-                        }}
-                        disabled={deletando === f.id}
-                        aria-label="Remover filme"
-                        className="shrink-0 whitespace-nowrap rounded-lg border border-border px-3 py-2 text-xs font-medium text-red-500 transition-colors hover:bg-red-500/15 disabled:opacity-50"
-                      >
-                        {deletando === f.id ? (
-                          "..."
-                        ) : (
-                          <>
-                            🗑️<span className="hidden sm:inline"> Remover</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
+                ) : undefined}
+              />
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Modal Adicionar/Editar Filme */}
-      {typeof id === "string" && (
+      <Modal aberto={filtrosAbertos} onClose={() => setFiltrosAbertos(false)} titulo="Filtrar e ordenar">
+        <div className="flex flex-col gap-5">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">Ordenar por
+            <select value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)} className="px-3">
+              <option value="adicionado">Ordem adicionada</option>
+              <option value="lancamento_asc">Mais antigos primeiro</option>
+              <option value="lancamento_desc">Mais recentes primeiro</option>
+              <option value="titulo">Ordem alfabética</option>
+            </select>
+          </label>
+          <fieldset>
+            <legend className="mb-3 text-sm font-medium">Farol de importância</legend>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setFiltroFarol("todos")} className="filter-chip" data-active={filtroFarol === "todos"}>Todos · {contagemFarol.todos}</button>
+              {(Object.keys(PRIORIDADES) as Prioridade[]).map((prioridade) => (
+                <button key={prioridade} onClick={() => setFiltroFarol(prioridade)} disabled={contagemFarol[prioridade] === 0} className="filter-chip disabled:opacity-40" data-active={filtroFarol === prioridade}>
+                  <span className="mr-1.5 h-2 w-2 rounded-full" style={{ background: PRIORIDADES[prioridade].cor }} />{PRIORIDADES[prioridade].label} · {contagemFarol[prioridade]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <button onClick={() => setFiltrosAbertos(false)} className="btn-primary w-full">Ver títulos</button>
+        </div>
+      </Modal>
+
+      {id && (
         <AdicionarFilmeProjetoModal
           projetoId={id}
           aberto={modalAberto}
           filmeEditando={filmeEditando}
-          onFechar={fecharModal}
+          onFechar={() => { setModalAberto(false); setFilmeEditando(null); }}
           onAdicionado={carregar}
         />
       )}
-
-      {/* Modal Marcar como Assistido */}
+      <FilmeDetailModal filme={filmeDetail} aberto={!!filmeDetail} onClose={() => setFilmeDetail(null)} onAtualizado={carregar} />
       <MarcarAssistidoModal
         filme={filmeMarcarAssistido}
         aberto={!!filmeMarcarAssistido}
@@ -471,7 +243,6 @@ export default function ProjetoPage() {
         onSalvar={carregar}
         onAssistido={() => setAba("assistido")}
       />
-      </main>
     </AppShell>
   );
 }
