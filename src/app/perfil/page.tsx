@@ -1,32 +1,57 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Save, Settings2, UserRound } from "lucide-react";
+import { Check, Save, Settings2, Star, UserRound } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import PhotoUpload from "@/components/PhotoUpload";
 import ChipsInput from "@/components/ChipsInput";
 import ConfiguracaoPerfil from "@/components/ConfiguracaoPerfil";
+import AvaliacoesPendentes from "@/components/AvaliacoesPendentes";
 import { useUsuario } from "@/lib/useUsuario";
 import { api } from "@/lib/api";
-import { GENEROS_SUGERIDOS, type Perfil } from "@/lib/types";
+import { GENEROS_SUGERIDOS, type Filme, type Perfil } from "@/lib/types";
+
+type AbaPerfil = "avaliar" | "perfil" | "configuracoes";
 
 export default function PerfilPage() {
   const { usuario } = useUsuario();
   const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const [filmes, setFilmes] = useState<Filme[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [salvo, setSalvo] = useState(false);
-  const [abaAtiva, setAbaAtiva] = useState<"perfil" | "configuracoes">("perfil");
+  const [abaAtiva, setAbaAtiva] = useState<AbaPerfil>("avaliar");
 
   useEffect(() => {
     if (!usuario) return;
+    let ativo = true;
     setCarregando(true);
-    api.buscarPerfil(usuario)
-      .then(({ perfil }) => { setPerfil(perfil); setErro(null); })
-      .catch((e) => setErro(e instanceof Error ? e.message : "Erro ao carregar perfil."))
-      .finally(() => setCarregando(false));
+    Promise.all([api.buscarPerfil(usuario), api.listarFilmes("assistido")])
+      .then(([{ perfil }, { filmes }]) => {
+        if (!ativo) return;
+        setPerfil(perfil);
+        setFilmes(filmes);
+        setErro(null);
+      })
+      .catch((e) => {
+        if (ativo) setErro(e instanceof Error ? e.message : "Erro ao carregar perfil.");
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+    return () => { ativo = false; };
   }, [usuario]);
+
+  async function recarregarFilmes() {
+    try {
+      const { filmes } = await api.listarFilmes("assistido");
+      setFilmes(filmes);
+      setErro(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Erro ao atualizar as avaliações.");
+    }
+  }
 
   async function salvar() {
     if (!perfil || !usuario) return;
@@ -52,36 +77,63 @@ export default function PerfilPage() {
     }
   }
 
+  const quantidadePendentes = usuario
+    ? filmes.filter((filme) => usuario === "brunno" ? filme.nota_brunno === null : filme.nota_paloma === null).length
+    : 0;
+
   return (
     <AppShell>
       <section className="mb-7 mt-3 sm:mb-10 sm:mt-6">
         <p className="eyebrow mb-3 text-[var(--accent-2)]">Seu gosto, suas regras</p>
         <h1 className="page-title">Meu perfil</h1>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">Estas preferências ajudam a IA a entender o que combina com cada um — e o que funciona para vocês dois.</p>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">Acompanhe o que ainda falta avaliar e ajuste as preferências que orientam a curadoria para vocês dois.</p>
       </section>
 
-      <div className="mb-8 inline-flex rounded-full border border-border bg-surface-alt p-1" role="tablist" aria-label="Seções do perfil">
+      <div className="mb-8 grid w-full max-w-2xl grid-cols-3 rounded-[20px] border border-border bg-surface-alt p-1" role="tablist" aria-label="Seções do perfil">
         <button
+          type="button"
           role="tab"
+          id="aba-avaliar"
+          aria-controls="painel-avaliar"
+          aria-selected={abaAtiva === "avaliar"}
+          onClick={() => setAbaAtiva("avaliar")}
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-[16px] px-2 text-[11px] font-semibold sm:gap-2 sm:px-4 sm:text-sm"
+          style={{ background: abaAtiva === "avaliar" ? "var(--ink)" : "transparent", color: abaAtiva === "avaliar" ? "var(--surface)" : "var(--muted)" }}
+        >
+          <Star size={14} /> <span className="sm:hidden">Avaliar</span><span className="hidden sm:inline">Para avaliar</span>
+          {quantidadePendentes > 0 && <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[9px] text-white">{quantidadePendentes}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="aba-preferencias"
+          aria-controls="painel-preferencias"
           aria-selected={abaAtiva === "perfil"}
           onClick={() => setAbaAtiva("perfil")}
-          className="flex min-h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold sm:text-sm"
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-[16px] px-2 text-[11px] font-semibold sm:gap-2 sm:px-4 sm:text-sm"
           style={{ background: abaAtiva === "perfil" ? "var(--ink)" : "transparent", color: abaAtiva === "perfil" ? "var(--surface)" : "var(--muted)" }}
-        ><UserRound size={15} /> Preferências</button>
+        ><UserRound size={14} /> Preferências</button>
         <button
+          type="button"
           role="tab"
+          id="aba-criterios"
+          aria-controls="painel-criterios"
           aria-selected={abaAtiva === "configuracoes"}
           onClick={() => setAbaAtiva("configuracoes")}
-          className="flex min-h-10 items-center gap-2 rounded-full px-4 text-xs font-semibold sm:text-sm"
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-[16px] px-2 text-[11px] font-semibold sm:gap-2 sm:px-4 sm:text-sm"
           style={{ background: abaAtiva === "configuracoes" ? "var(--ink)" : "transparent", color: abaAtiva === "configuracoes" ? "var(--surface)" : "var(--muted)" }}
-        ><Settings2 size={15} /> Avaliações</button>
+        ><Settings2 size={14} /> Critérios</button>
       </div>
 
       {erro && <p role="alert" className="mb-5 text-sm text-red-500">{erro}</p>}
       {carregando ? (
         <div className="flex min-h-48 items-center justify-center"><span className="loading-ring" aria-label="Carregando" /></div>
+      ) : abaAtiva === "avaliar" && usuario ? (
+        <div id="painel-avaliar" role="tabpanel" aria-labelledby="aba-avaliar">
+          <AvaliacoesPendentes filmes={filmes} usuario={usuario} onAtualizado={recarregarFilmes} />
+        </div>
       ) : !perfil ? null : abaAtiva === "perfil" ? (
-        <div className="max-w-3xl">
+        <div id="painel-preferencias" role="tabpanel" aria-labelledby="aba-preferencias" className="max-w-3xl">
           <div className="border-b border-border pb-7"><PhotoUpload valor={perfil.foto_base64} onChange={(v) => setPerfil({ ...perfil, foto_base64: v })} /></div>
           <div className="flex flex-col gap-7 py-7">
             <label className="flex flex-col gap-2 text-sm font-medium">Como você quer ser chamado
@@ -106,9 +158,11 @@ export default function PerfilPage() {
           </div>
         </div>
       ) : (
-        <div className="max-w-3xl"><ConfiguracaoPerfil perfil={perfil} onAtualizado={() => {
-          if (usuario) api.buscarPerfil(usuario).then(({ perfil }) => setPerfil(perfil)).catch(() => {});
-        }} /></div>
+        <div id="painel-criterios" role="tabpanel" aria-labelledby="aba-criterios" className="max-w-3xl">
+          <ConfiguracaoPerfil perfil={perfil} onAtualizado={() => {
+            if (usuario) api.buscarPerfil(usuario).then(({ perfil }) => setPerfil(perfil)).catch(() => {});
+          }} />
+        </div>
       )}
     </AppShell>
   );

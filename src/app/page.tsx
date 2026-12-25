@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Clapperboard } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import LogoNossoCinema from "@/components/LogoNossoCinema";
 import { useUsuario } from "@/lib/useUsuario";
 import type { Usuario } from "@/lib/types";
 
@@ -36,9 +37,8 @@ export default function SelecionarUsuarioPage() {
   return (
     <main className="relative flex min-h-dvh flex-col overflow-hidden bg-[#080808] px-5 py-8 text-white sm:px-10 sm:py-10">
       <div className="pointer-events-none absolute -right-32 -top-32 h-[480px] w-[480px] rounded-full bg-[#b95d13]/15 blur-[120px]" />
-      <header className="relative mx-auto flex w-full max-w-6xl items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20"><Clapperboard size={18} /></span>
-        <span className="font-display text-sm font-semibold">Nosso Cinema</span>
+      <header className="relative mx-auto flex w-full max-w-6xl items-center">
+        <LogoNossoCinema simboloClassName="h-10 w-10" acento="#e49a64" />
       </header>
 
       <section className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center py-12">

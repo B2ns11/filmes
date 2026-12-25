@@ -6,11 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
   CheckCircle2,
-  Clapperboard,
   Folder,
   ListVideo,
   UserRound,
 } from "lucide-react";
+import LogoNossoCinema from "./LogoNossoCinema";
 import { useUsuario } from "@/lib/useUsuario";
 import { NOME_USUARIO } from "@/lib/types";
 
@@ -56,9 +56,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-surface text-ink">
       <header className="app-header sticky top-0 z-30 pt-safe">
         <div className="mx-auto flex h-[58px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
-          <Link href="/assistidos" className="flex items-center gap-2.5" aria-label="Nosso Cinema — início">
-            <span className="brand-mark"><Clapperboard size={16} strokeWidth={1.8} /></span>
-            <span className="font-display text-[15px] font-semibold tracking-[-0.04em]">Nosso Cinema</span>
+          <Link href="/assistidos" aria-label="Nosso Cinema — início">
+            <LogoNossoCinema />
           </Link>
 
           <button

@@ -67,7 +67,7 @@ export default function AssistirPage() {
     });
   }, [paraAssistir, busca, generosEscolhidos, plataformasEscolhidas]);
 
-  const destaque = paraAssistir.find((f) => f.banner_url) || paraAssistir[0];
+  const destaques = paraAssistir.slice(0, 10);
   const filtrosAtivos = generosEscolhidos.length + plataformasEscolhidas.length;
   const buscaAtiva = Boolean(busca.trim() || filtrosAtivos);
 
@@ -112,17 +112,17 @@ export default function AssistirPage() {
 
   return (
     <AppShell>
-      {!carregando && destaque && !buscaAtiva && (
+      {!carregando && destaques.length > 0 && !buscaAtiva && (
         <div className="mb-9 sm:mb-12">
           <HeroFilme
-            filme={destaque}
+            filmes={destaques}
             eyebrow="Próximo da nossa fila"
-            onOpen={() => setFilmeDetail(destaque)}
-            acao={
-              <button onClick={() => setFilmeAssistido(destaque)} className="btn-secondary border-white/25 bg-white/10 text-white hover:bg-white/20">
+            onOpen={setFilmeDetail}
+            acao={(filme) => (
+              <button onClick={() => setFilmeAssistido(filme)} className="btn-secondary border-white/25 bg-white/10 text-white hover:bg-white/20">
                 <Check size={16} /> Marcar assistido
               </button>
-            }
+            )}
           />
         </div>
       )}

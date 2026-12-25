@@ -109,7 +109,7 @@ export default function AssistidosPage() {
       .slice(0, 10),
     [filmes]
   );
-  const destaque = melhores.find((f) => f.banner_url) || filtrados.find((f) => f.banner_url) || filtrados[0];
+  const destaques = melhores.length > 0 ? melhores : filtrados.slice(0, 10);
   const quantidadeFiltros = generosEscolhidos.length + plataformasEscolhidas.length + classesEscolhidas.length;
   const buscaAtiva = Boolean(busca.trim() || quantidadeFiltros);
 
@@ -123,9 +123,9 @@ export default function AssistidosPage() {
 
   return (
     <AppShell>
-      {!carregando && destaque && !buscaAtiva && (
+      {!carregando && destaques.length > 0 && !buscaAtiva && (
         <div className="mb-9 sm:mb-12">
-          <HeroFilme filme={destaque} eyebrow="Um dos melhores da casa" onOpen={() => setFilmeDetail(destaque)} />
+          <HeroFilme filmes={destaques} eyebrow="Um dos melhores da casa" onOpen={setFilmeDetail} />
         </div>
       )}
 
