@@ -244,6 +244,11 @@ export default function FilmeDetailModal({
           <EditorCapaFilme
             titulo={titulo}
             ano={filmeAtual.ano}
+            categoria={categoria}
+            genero={genero}
+            plataforma={plataforma}
+            sinopse={filmeAtual.sinopse}
+            fase={filmeAtual.fase}
             valor={bannerUrl}
             onChange={setBannerUrl}
           />

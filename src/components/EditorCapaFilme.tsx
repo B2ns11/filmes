@@ -32,11 +32,21 @@ function redimensionarCapa(file: File, tamanhoMaximo = 1000): Promise<string> {
 export default function EditorCapaFilme({
   titulo,
   ano,
+  categoria,
+  genero,
+  plataforma,
+  sinopse,
+  fase,
   valor,
   onChange,
 }: {
   titulo: string;
   ano?: number | null;
+  categoria?: string | null;
+  genero?: string | null;
+  plataforma?: string | null;
+  sinopse?: string | null;
+  fase?: string | null;
   valor: string;
   onChange: (url: string) => void;
 }) {
@@ -58,7 +68,16 @@ export default function EditorCapaFilme({
       const res = await fetch("/api/filmes/preencher-dados", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ titulo: titulo.trim(), ano, apenasCapa: true }),
+        body: JSON.stringify({
+          titulo: titulo.trim(),
+          ano,
+          categoria,
+          genero,
+          plataforma,
+          sinopse,
+          fase,
+          apenasCapa: true,
+        }),
       });
       const { dados, error } = await res.json();
       if (!res.ok || error) throw new Error(error || "Erro ao buscar a capa.");
@@ -114,7 +133,7 @@ export default function EditorCapaFilme({
 
         <div className="min-w-0 flex-1">
           <p id="titulo-editor-capa" className="font-display text-sm font-semibold text-ink">Capa do título</p>
-          <p className="mt-1 text-xs leading-5 text-muted">Busque pelo título no TMDB, cole uma URL ou envie uma imagem do dispositivo.</p>
+          <p className="mt-1 text-xs leading-5 text-muted">A busca cruza os dados do título para distinguir remakes e obras homônimas. Você também pode colar uma URL ou enviar uma imagem.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
@@ -122,7 +141,7 @@ export default function EditorCapaFilme({
               disabled={buscando || processando || !titulo.trim()}
               className="btn-secondary min-h-11 px-3 text-xs disabled:opacity-50"
             >
-              <Sparkles size={14} /> {buscando ? "Buscando capa..." : "Buscar pelo título"}
+              <Sparkles size={14} /> {buscando ? "Identificando a obra..." : "Buscar com estes dados"}
             </button>
             <button
               type="button"
