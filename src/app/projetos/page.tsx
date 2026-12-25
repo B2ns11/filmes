@@ -6,6 +6,7 @@ import { ArrowUpRight, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import Modal from "@/components/Modal";
 import { EstadoVazio } from "@/components/Interface";
+import { useEstadoAba } from "@/lib/useUsuario";
 import type { Filme, Projeto, TemaProjeto } from "@/lib/types";
 
 const TEMAS: Record<string, { cor: string; nome: string }> = {
@@ -16,9 +17,10 @@ const TEMAS: Record<string, { cor: string; nome: string }> = {
 };
 
 export default function ProjetosPage() {
-  const [projetos, setProjetos] = useState<Projeto[]>([]);
-  const [filmes, setFilmes] = useState<Filme[]>([]);
-  const [carregando, setCarregando] = useState(true);
+  const [projetos, setProjetos] = useEstadoAba<Projeto[]>("projetos:lista", []);
+  const [filmes, setFilmes] = useEstadoAba<Filme[]>("projetos:filmes", []);
+  const [carregou, setCarregou] = useEstadoAba("projetos:carregou", false);
+  const [carregando, setCarregando] = useState(!carregou);
   const [modalAberto, setModalAberto] = useState(false);
   const [editando, setEditando] = useState<Projeto | null>(null);
   const [nome, setNome] = useState("");
@@ -29,8 +31,8 @@ export default function ProjetosPage() {
   const [deletando, setDeletando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  async function carregar() {
-    setCarregando(true);
+  async function carregar(mostrarCarregamento = false) {
+    if (mostrarCarregamento) setCarregando(true);
     try {
       const [resProjetos, resFilmes] = await Promise.all([fetch("/api/projetos"), fetch("/api/filmes")]);
       const dataProjetos = await resProjetos.json();
@@ -39,6 +41,7 @@ export default function ProjetosPage() {
       if (!resFilmes.ok) throw new Error(dataFilmes.error || "Erro ao carregar títulos.");
       setProjetos(dataProjetos.projetos || []);
       setFilmes(dataFilmes.filmes || []);
+      setCarregou(true);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar coleções.");
@@ -47,7 +50,7 @@ export default function ProjetosPage() {
     }
   }
 
-  useEffect(() => { carregar(); }, []);
+  useEffect(() => { carregar(!carregou); }, []);
 
   const filmesPorProjeto = useMemo(() => {
     const mapa = new Map<string, Filme[]>();

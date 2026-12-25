@@ -13,26 +13,28 @@ import HeroFilme from "@/components/HeroFilme";
 import Modal from "@/components/Modal";
 import { CabecalhoSecao, EstadoVazio } from "@/components/Interface";
 import { api } from "@/lib/api";
+import { useEstadoAba } from "@/lib/useUsuario";
 import { contemTermo, correspondeGenero, correspondePlataforma, opcoesDeValores } from "@/lib/filtros";
 import type { Filme } from "@/lib/types";
 
 export default function AssistirPage() {
-  const [paraAssistir, setParaAssistir] = useState<Filme[]>([]);
-  const [sugestoes, setSugestoes] = useState<Filme[]>([]);
-  const [carregando, setCarregando] = useState(true);
+  const [paraAssistir, setParaAssistir] = useEstadoAba<Filme[]>("assistir:fila", []);
+  const [sugestoes, setSugestoes] = useEstadoAba<Filme[]>("assistir:sugestoes", []);
+  const [carregou, setCarregou] = useEstadoAba("assistir:carregou", false);
+  const [carregando, setCarregando] = useState(!carregou);
   const [modalAberto, setModalAberto] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [avisoIA, setAvisoIA] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
-  const [generosEscolhidos, setGenerosEscolhidos] = useState<string[]>([]);
-  const [plataformasEscolhidas, setPlataformasEscolhidas] = useState<string[]>([]);
+  const [busca, setBusca] = useEstadoAba("assistir:busca", "");
+  const [generosEscolhidos, setGenerosEscolhidos] = useEstadoAba<string[]>("assistir:generos", []);
+  const [plataformasEscolhidas, setPlataformasEscolhidas] = useEstadoAba<string[]>("assistir:plataformas", []);
   const [filmeDetail, setFilmeDetail] = useState<Filme | null>(null);
   const [filmeAssistido, setFilmeAssistido] = useState<Filme | null>(null);
 
-  async function carregar() {
-    setCarregando(true);
+  async function carregar(mostrarCarregamento = false) {
+    if (mostrarCarregamento) setCarregando(true);
     try {
       const [fila, curadoria] = await Promise.all([
         api.listarFilmes("para_assistir"),
@@ -40,6 +42,7 @@ export default function AssistirPage() {
       ]);
       setParaAssistir(fila.filmes);
       setSugestoes(curadoria.filmes);
+      setCarregou(true);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar.");
@@ -48,7 +51,7 @@ export default function AssistirPage() {
     }
   }
 
-  useEffect(() => { carregar(); }, []);
+  useEffect(() => { carregar(!carregou); }, []);
 
   const plataformas = useMemo(() => opcoesDeValores(paraAssistir, "plataforma"), [paraAssistir]);
   const generos = useMemo(() => opcoesDeValores(paraAssistir, "genero"), [paraAssistir]);

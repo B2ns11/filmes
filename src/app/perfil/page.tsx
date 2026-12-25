@@ -7,31 +7,46 @@ import PhotoUpload from "@/components/PhotoUpload";
 import ChipsInput from "@/components/ChipsInput";
 import ConfiguracaoPerfil from "@/components/ConfiguracaoPerfil";
 import AvaliacoesPendentes from "@/components/AvaliacoesPendentes";
-import { useUsuario } from "@/lib/useUsuario";
+import { useEstadoAba, useUsuario } from "@/lib/useUsuario";
 import { api } from "@/lib/api";
-import { GENEROS_SUGERIDOS, type Filme, type Perfil } from "@/lib/types";
+import { GENEROS_SUGERIDOS, type Filme, type Perfil, type Usuario } from "@/lib/types";
 
 type AbaPerfil = "avaliar" | "perfil" | "configuracoes";
 
 export default function PerfilPage() {
   const { usuario } = useUsuario();
-  const [perfil, setPerfil] = useState<Perfil | null>(null);
-  const [filmes, setFilmes] = useState<Filme[]>([]);
-  const [carregando, setCarregando] = useState(true);
+  return <AppShell>{usuario ? <PerfilConteudo key={usuario} usuario={usuario} /> : null}</AppShell>;
+}
+
+function PerfilConteudo({ usuario }: { usuario: Usuario }) {
+  const [perfil, setPerfil] = useEstadoAba<Perfil | null>(`perfil:${usuario}:dados`, null);
+  const [filmes, setFilmes] = useEstadoAba<Filme[]>(`perfil:${usuario}:filmes`, []);
+  const [carregou, setCarregou] = useEstadoAba(`perfil:${usuario}:carregou`, false);
+  const [carregando, setCarregando] = useState(!carregou);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [salvo, setSalvo] = useState(false);
-  const [abaAtiva, setAbaAtiva] = useState<AbaPerfil>("avaliar");
+  const [abaAtiva, setAbaAtiva] = useEstadoAba<AbaPerfil>(`perfil:${usuario}:aba`, "avaliar");
 
   useEffect(() => {
-    if (!usuario) return;
     let ativo = true;
+
+    // Ao voltar para a aba, as preferências em edição permanecem intactas;
+    // somente a lista de avaliações é atualizada em segundo plano.
+    if (carregou) {
+      api.listarFilmes("assistido")
+        .then(({ filmes }) => { if (ativo) setFilmes(filmes); })
+        .catch(() => {});
+      return () => { ativo = false; };
+    }
+
     setCarregando(true);
     Promise.all([api.buscarPerfil(usuario), api.listarFilmes("assistido")])
       .then(([{ perfil }, { filmes }]) => {
         if (!ativo) return;
         setPerfil(perfil);
         setFilmes(filmes);
+        setCarregou(true);
         setErro(null);
       })
       .catch((e) => {
@@ -54,7 +69,7 @@ export default function PerfilPage() {
   }
 
   async function salvar() {
-    if (!perfil || !usuario) return;
+    if (!perfil) return;
     setSalvando(true);
     setSalvo(false);
     setErro(null);
@@ -77,12 +92,12 @@ export default function PerfilPage() {
     }
   }
 
-  const quantidadePendentes = usuario
-    ? filmes.filter((filme) => usuario === "brunno" ? filme.nota_brunno === null : filme.nota_paloma === null).length
-    : 0;
+  const quantidadePendentes = filmes.filter((filme) =>
+    usuario === "brunno" ? filme.nota_brunno === null : filme.nota_paloma === null
+  ).length;
 
   return (
-    <AppShell>
+    <>
       <section className="mb-7 mt-3 sm:mb-10 sm:mt-6">
         <p className="eyebrow mb-3 text-[var(--accent-2)]">Seu gosto, suas regras</p>
         <h1 className="page-title">Meu perfil</h1>
@@ -128,7 +143,7 @@ export default function PerfilPage() {
       {erro && <p role="alert" className="mb-5 text-sm text-red-500">{erro}</p>}
       {carregando ? (
         <div className="flex min-h-48 items-center justify-center"><span className="loading-ring" aria-label="Carregando" /></div>
-      ) : abaAtiva === "avaliar" && usuario ? (
+      ) : abaAtiva === "avaliar" ? (
         <div id="painel-avaliar" role="tabpanel" aria-labelledby="aba-avaliar">
           <AvaliacoesPendentes filmes={filmes} usuario={usuario} onAtualizado={recarregarFilmes} />
         </div>
@@ -160,10 +175,10 @@ export default function PerfilPage() {
       ) : (
         <div id="painel-criterios" role="tabpanel" aria-labelledby="aba-criterios" className="max-w-3xl">
           <ConfiguracaoPerfil perfil={perfil} onAtualizado={() => {
-            if (usuario) api.buscarPerfil(usuario).then(({ perfil }) => setPerfil(perfil)).catch(() => {});
+            api.buscarPerfil(usuario).then(({ perfil }) => setPerfil(perfil)).catch(() => {});
           }} />
         </div>
       )}
-    </AppShell>
+    </>
   );
 }

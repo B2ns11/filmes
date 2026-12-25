@@ -13,6 +13,7 @@ import HeroFilme from "@/components/HeroFilme";
 import Modal from "@/components/Modal";
 import { CabecalhoSecao, EstadoVazio } from "@/components/Interface";
 import { api } from "@/lib/api";
+import { useEstadoAba } from "@/lib/useUsuario";
 import { contemTermo, correspondeGenero, correspondePlataforma, opcoesDeValores } from "@/lib/filtros";
 import { media, type Filme, type CriterioAvaliacao } from "@/lib/types";
 
@@ -25,24 +26,26 @@ const CRITERIOS_PADRAO: CriterioAvaliacao[] = [
 type Ordem = "recentes" | "nota" | "titulo";
 
 export default function AssistidosPage() {
-  const [filmes, setFilmes] = useState<Filme[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [busca, setBusca] = useState("");
+  const [filmes, setFilmes] = useEstadoAba<Filme[]>("assistidos:filmes", []);
+  const [carregou, setCarregou] = useEstadoAba("assistidos:carregou", false);
+  const [carregando, setCarregando] = useState(!carregou);
+  const [busca, setBusca] = useEstadoAba("assistidos:busca", "");
   const [modalAberto, setModalAberto] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [generosEscolhidos, setGenerosEscolhidos] = useState<string[]>([]);
-  const [plataformasEscolhidas, setPlataformasEscolhidas] = useState<string[]>([]);
-  const [classesEscolhidas, setClassesEscolhidas] = useState<string[]>([]);
-  const [ordem, setOrdem] = useState<Ordem>("recentes");
+  const [generosEscolhidos, setGenerosEscolhidos] = useEstadoAba<string[]>("assistidos:generos", []);
+  const [plataformasEscolhidas, setPlataformasEscolhidas] = useEstadoAba<string[]>("assistidos:plataformas", []);
+  const [classesEscolhidas, setClassesEscolhidas] = useEstadoAba<string[]>("assistidos:classes", []);
+  const [ordem, setOrdem] = useEstadoAba<Ordem>("assistidos:ordem", "recentes");
   const [filmeDetail, setFilmeDetail] = useState<Filme | null>(null);
-  const [criterios, setCriterios] = useState<CriterioAvaliacao[]>(CRITERIOS_PADRAO);
+  const [criterios, setCriterios] = useEstadoAba<CriterioAvaliacao[]>("assistidos:criterios", CRITERIOS_PADRAO);
 
-  async function carregar() {
-    setCarregando(true);
+  async function carregar(mostrarCarregamento = false) {
+    if (mostrarCarregamento) setCarregando(true);
     try {
       const { filmes } = await api.listarFilmes("assistido");
       setFilmes(filmes);
+      setCarregou(true);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar.");
@@ -52,7 +55,7 @@ export default function AssistidosPage() {
   }
 
   useEffect(() => {
-    carregar();
+    carregar(!carregou);
     api.obterPerfil()
       .then((data) => {
         if (data.perfil?.criterios_avaliacao) setCriterios(data.perfil.criterios_avaliacao);
