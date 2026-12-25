@@ -1,32 +1,52 @@
-import { preencherDadosFilme } from "@/lib/gemini";
-import { buscarDadosTMDB } from "@/lib/tmdb";
+import { preencherDadosFilme, refinarIdentificacaoCapa } from "@/lib/gemini";
+import { buscarCapaTMDB, buscarDadosTMDB } from "@/lib/tmdb";
+
+function textoOpcional(valor: unknown, limite = 500): string | null {
+  return typeof valor === "string" && valor.trim() ? valor.trim().slice(0, limite) : null;
+}
 
 export async function POST(req: Request) {
-  const { titulo, ano, apenasCapa } = await req.json();
+  const body = await req.json();
+  const { titulo, ano, apenasCapa } = body;
 
-  if (!titulo?.trim()) {
+  if (typeof titulo !== "string" || !titulo.trim()) {
     return Response.json({ error: "Título obrigatório" }, { status: 400 });
   }
 
   try {
     const anoValido = typeof ano === "number" && Number.isFinite(ano) ? ano : null;
 
-    // A troca de capa não precisa consumir IA: o pôster já vem do TMDB.
     if (apenasCapa === true) {
-      const tmdb = await buscarDadosTMDB(titulo, anoValido);
-      return Response.json({ dados: { banner_url: tmdb.poster } }, { status: 200 });
+      const contexto = {
+        titulo: titulo.trim(),
+        ano: anoValido,
+        categoria: textoOpcional(body.categoria, 80),
+        genero: textoOpcional(body.genero, 300),
+        plataforma: textoOpcional(body.plataforma, 200),
+        sinopse: textoOpcional(body.sinopse, 1200),
+        fase: textoOpcional(body.fase, 200),
+      };
+      const identificacao = await refinarIdentificacaoCapa(contexto);
+      const poster = await buscarCapaTMDB(
+        contexto.titulo,
+        contexto.ano ?? identificacao?.ano,
+        {
+          ...contexto,
+          categoria: contexto.categoria || identificacao?.categoria,
+          titulosAlternativos: [identificacao?.tituloBusca, identificacao?.tituloOriginal],
+        }
+      );
+      return Response.json({ dados: { banner_url: poster } }, { status: 200 });
     }
 
     const dados = await preencherDadosFilme(titulo);
-    // Pôster e "onde assistir" vêm do TMDB. A IA só devolve link quando lembra
-    // a URL exata, então sem isso o campo ficava vazio na maioria das vezes.
+    // Pôster e "onde assistir" vêm do TMDB; a IA não gera URL de imagem.
     const tmdb = await buscarDadosTMDB(titulo, dados.ano);
 
     return Response.json(
       {
         dados: {
           ...dados,
-          // Link direto da IA quando existe; senão a página do TMDB.
           link_streaming: dados.link_streaming || tmdb.link || "",
           plataforma: dados.plataforma || tmdb.plataformas[0] || "",
           banner_url: tmdb.poster,
@@ -34,10 +54,10 @@ export async function POST(req: Request) {
       },
       { status: 200 }
     );
-  } catch (e) {
-    console.error(e);
+  } catch (erro) {
+    console.error(erro);
     return Response.json(
-      { error: "Erro ao preencher dados com IA" },
+      { error: apenasCapa === true ? "Erro ao buscar a capa" : "Erro ao preencher dados com IA" },
       { status: 500 }
     );
   }
