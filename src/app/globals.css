@@ -474,6 +474,47 @@ select option {
   color: var(--on-accent);
 }
 
+.swipe-back-preview {
+  position: fixed;
+  z-index: 45;
+  inset: 0;
+  overflow: hidden;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.swipe-back-preview-content {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  will-change: transform, opacity;
+}
+
+.swipe-back-preview-content > .app-shell {
+  min-height: 100dvh;
+}
+
+.swipe-back-fallback {
+  position: absolute;
+  top: 50%;
+  left: max(1rem, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  transform: translateY(-50%);
+}
+
+.swipe-back-current {
+  position: relative;
+  z-index: 50;
+  transform-origin: right center;
+  will-change: transform, border-radius, box-shadow;
+}
+
 .modal-backdrop {
   animation: veil-in 180ms ease both;
 }
