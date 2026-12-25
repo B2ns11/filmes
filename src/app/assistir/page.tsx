@@ -13,6 +13,7 @@ import HeroFilme from "@/components/HeroFilme";
 import Modal from "@/components/Modal";
 import { CabecalhoSecao, EstadoVazio } from "@/components/Interface";
 import { api } from "@/lib/api";
+import { contemTermo, correspondeGenero, correspondePlataforma, opcoesDeValores } from "@/lib/filtros";
 import type { Filme } from "@/lib/types";
 
 export default function AssistirPage() {
@@ -49,21 +50,14 @@ export default function AssistirPage() {
 
   useEffect(() => { carregar(); }, []);
 
-  const plataformas = useMemo(() => {
-    const valores = new Set<string>();
-    paraAssistir.forEach((f) => f.plataforma && valores.add(f.plataforma));
-    return Array.from(valores).sort();
-  }, [paraAssistir]);
+  const plataformas = useMemo(() => opcoesDeValores(paraAssistir, "plataforma"), [paraAssistir]);
+  const generos = useMemo(() => opcoesDeValores(paraAssistir, "genero"), [paraAssistir]);
 
   const filtrados = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase("pt-BR");
     return paraAssistir.filter((f) => {
-      if (termo && ![f.titulo, f.genero, f.plataforma].some((v) => v.toLocaleLowerCase("pt-BR").includes(termo))) return false;
-      if (generosEscolhidos.length > 0) {
-        const generos = f.genero.split(",").map((g) => g.trim().toLocaleLowerCase("pt-BR"));
-        if (!generosEscolhidos.some((g) => generos.includes(g.toLocaleLowerCase("pt-BR")))) return false;
-      }
-      return plataformasEscolhidas.length === 0 || plataformasEscolhidas.includes(f.plataforma);
+      if (!contemTermo(busca, f.titulo, f.genero, f.plataforma)) return false;
+      if (!correspondeGenero(f.genero, generosEscolhidos)) return false;
+      return correspondePlataforma(f.plataforma, plataformasEscolhidas);
     });
   }, [paraAssistir, busca, generosEscolhidos, plataformasEscolhidas]);
 
@@ -213,10 +207,10 @@ export default function AssistirPage() {
       <Modal aberto={filtrosAbertos} onClose={() => setFiltrosAbertos(false)} titulo="Filtrar nossa fila">
         <div className="flex flex-col gap-4">
           <FiltroPlataforma plataformas={plataformas} selecionadas={plataformasEscolhidas} onChange={setPlataformasEscolhidas} />
-          <FiltrosGenero generosEscolhidos={generosEscolhidos} onChange={setGenerosEscolhidos} />
+          <FiltrosGenero generos={generos} generosEscolhidos={generosEscolhidos} onChange={setGenerosEscolhidos} />
           <div className="sticky bottom-0 flex gap-2 border-t border-border bg-card pt-4">
             <button onClick={limparFiltros} className="btn-secondary flex-1">Limpar tudo</button>
-            <button onClick={() => setFiltrosAbertos(false)} className="btn-primary flex-1">Ver resultados</button>
+            <button onClick={() => setFiltrosAbertos(false)} className="btn-primary flex-1">Ver {filtrados.length} {filtrados.length === 1 ? "resultado" : "resultados"}</button>
           </div>
         </div>
       </Modal>

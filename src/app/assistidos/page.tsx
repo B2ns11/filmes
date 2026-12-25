@@ -13,6 +13,7 @@ import HeroFilme from "@/components/HeroFilme";
 import Modal from "@/components/Modal";
 import { CabecalhoSecao, EstadoVazio } from "@/components/Interface";
 import { api } from "@/lib/api";
+import { contemTermo, correspondeGenero, correspondePlataforma, opcoesDeValores } from "@/lib/filtros";
 import { media, type Filme, type CriterioAvaliacao } from "@/lib/types";
 
 const CRITERIOS_PADRAO: CriterioAvaliacao[] = [
@@ -59,11 +60,8 @@ export default function AssistidosPage() {
       .catch(() => {});
   }, []);
 
-  const plataformas = useMemo(() => {
-    const valores = new Set<string>();
-    filmes.forEach((f) => f.plataforma && valores.add(f.plataforma));
-    return Array.from(valores).sort();
-  }, [filmes]);
+  const plataformas = useMemo(() => opcoesDeValores(filmes, "plataforma"), [filmes]);
+  const generos = useMemo(() => opcoesDeValores(filmes, "genero"), [filmes]);
 
   function obterClasseFilme(filme: Filme): string | null {
     const notaFilme = media(filme);
@@ -78,20 +76,14 @@ export default function AssistidosPage() {
   }
 
   const filtrados = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase("pt-BR");
     const lista = filmes.filter((f) => {
-      if (termo && ![f.titulo, f.genero, f.plataforma].some((v) => v.toLocaleLowerCase("pt-BR").includes(termo))) {
-        return false;
-      }
+      if (!contemTermo(busca, f.titulo, f.genero, f.plataforma)) return false;
       if (classesEscolhidas.length > 0) {
         const classe = obterClasseFilme(f);
         if (!classe || !classesEscolhidas.includes(classe)) return false;
       }
-      if (generosEscolhidos.length > 0) {
-        const generos = f.genero.split(",").map((g) => g.trim().toLocaleLowerCase("pt-BR"));
-        if (!generosEscolhidos.some((g) => generos.includes(g.toLocaleLowerCase("pt-BR")))) return false;
-      }
-      if (plataformasEscolhidas.length > 0 && !plataformasEscolhidas.includes(f.plataforma)) return false;
+      if (!correspondeGenero(f.genero, generosEscolhidos)) return false;
+      if (!correspondePlataforma(f.plataforma, plataformasEscolhidas)) return false;
       return true;
     });
 
@@ -219,10 +211,10 @@ export default function AssistidosPage() {
           </label>
           <FiltroClasse criterios={criterios} classesEscolhidas={classesEscolhidas} onChange={setClassesEscolhidas} />
           <FiltroPlataforma plataformas={plataformas} selecionadas={plataformasEscolhidas} onChange={setPlataformasEscolhidas} />
-          <FiltrosGenero generosEscolhidos={generosEscolhidos} onChange={setGenerosEscolhidos} />
+          <FiltrosGenero generos={generos} generosEscolhidos={generosEscolhidos} onChange={setGenerosEscolhidos} />
           <div className="sticky bottom-0 flex gap-2 border-t border-border bg-card pt-4">
             <button onClick={limparFiltros} className="btn-secondary flex-1">Limpar tudo</button>
-            <button onClick={() => setFiltrosAbertos(false)} className="btn-primary flex-1">Ver resultados</button>
+            <button onClick={() => setFiltrosAbertos(false)} className="btn-primary flex-1">Ver {filtrados.length} {filtrados.length === 1 ? "resultado" : "resultados"}</button>
           </div>
         </div>
       </Modal>
