@@ -29,12 +29,11 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#080808",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${sora.variable} ${dmSans.variable}`}>
+    <html lang="pt-BR" className={`${sora.variable} ${dmSans.variable}`} style={{ backgroundColor: "#080808" }}>
       <body className="antialiased">{children}</body>
     </html>
   );

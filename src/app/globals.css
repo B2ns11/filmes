@@ -165,7 +165,7 @@ select option {
 }
 
 .pt-safe {
-  padding-top: max(env(safe-area-inset-top), 0.65rem);
+  padding-top: max(env(safe-area-inset-top), 0.35rem);
 }
 
 .pb-safe {
@@ -179,9 +179,7 @@ select option {
 
 .app-header {
   border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
+  background: var(--surface);
 }
 
 .bottom-glass {
