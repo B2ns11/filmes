@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -25,6 +25,30 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { usuario, carregado, sair } = useUsuario();
   const router = useRouter();
   const pathname = usePathname();
+  const gestoNavegacao = useRef<{ x: number; y: number } | null>(null);
+
+  function iniciarGestoNavegacao(event: React.TouchEvent) {
+    if (event.touches.length !== 1 || event.touches[0].clientX > 28) return;
+    const alvo = event.target as HTMLElement;
+    if (alvo.closest('[role="dialog"]')) return;
+    const navegador = window.navigator as Navigator & { standalone?: boolean };
+    const instalado = window.matchMedia("(display-mode: standalone)").matches || navegador.standalone === true;
+    if (!instalado) return;
+    gestoNavegacao.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }
+
+  function terminarGestoNavegacao(event: React.TouchEvent) {
+    const inicio = gestoNavegacao.current;
+    gestoNavegacao.current = null;
+    if (!inicio || !event.changedTouches[0]) return;
+    const deltaX = event.changedTouches[0].clientX - inicio.x;
+    const deltaY = event.changedTouches[0].clientY - inicio.y;
+    if (deltaX < 68 || deltaX <= Math.abs(deltaY) * 1.4) return;
+
+    if (window.history.length > 1) router.back();
+    else if (pathname?.startsWith("/projeto/")) router.push("/projetos");
+    else if (pathname !== "/assistidos") router.push("/assistidos");
+  }
 
   useEffect(() => {
     if (usuario) {
@@ -56,7 +80,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <meta name="theme-color" content={usuario === "brunno" ? "#080808" : "#f2f4f5"} />
-      <div className="min-h-dvh bg-surface text-ink">
+      <div
+        className="min-h-dvh bg-surface text-ink"
+        onTouchStart={iniciarGestoNavegacao}
+        onTouchEnd={terminarGestoNavegacao}
+        onTouchCancel={() => { gestoNavegacao.current = null; }}
+      >
         <header className="app-header sticky top-0 z-30 pt-safe">
           <div className="mx-auto flex h-[52px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-10">
             <Link href="/assistidos" aria-label="Nosso Cinema — início">

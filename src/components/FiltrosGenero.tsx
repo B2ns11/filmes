@@ -1,14 +1,21 @@
 import { GENEROS_SUGERIDOS } from "@/lib/types";
+import { correspondeGenero } from "@/lib/filtros";
 
 interface FiltrosGeneroProps {
   generosEscolhidos: string[];
   onChange: (generos: string[]) => void;
+  generos?: string[];
 }
 
 export default function FiltrosGenero({
   generosEscolhidos,
   onChange,
+  generos = [],
 }: FiltrosGeneroProps) {
+  const opcoes = [...GENEROS_SUGERIDOS];
+  for (const genero of generos) {
+    if (!opcoes.some((opcao) => correspondeGenero(genero, [opcao]))) opcoes.push(genero);
+  }
   const toggle = (genero: string) => {
     if (generosEscolhidos.includes(genero)) {
       onChange(generosEscolhidos.filter((g) => g !== genero));
@@ -33,7 +40,7 @@ export default function FiltrosGenero({
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        {GENEROS_SUGERIDOS.map((genero) => (
+        {opcoes.map((genero) => (
           <button
             key={genero}
             onClick={() => toggle(genero)}

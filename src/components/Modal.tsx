@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 
 export default function Modal({
@@ -17,6 +17,25 @@ export default function Modal({
   variante?: "padrao" | "cinema";
 }) {
   const tituloId = useId();
+  const gesto = useRef<{ x: number; y: number } | null>(null);
+
+  function iniciarGesto(event: React.TouchEvent) {
+    event.stopPropagation();
+    if (window.innerWidth >= 640 || event.touches.length !== 1) return;
+    const alvo = event.target as HTMLElement;
+    if (alvo.closest("input, textarea, select")) return;
+    gesto.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }
+
+  function terminarGesto(event: React.TouchEvent) {
+    event.stopPropagation();
+    const inicio = gesto.current;
+    gesto.current = null;
+    if (!inicio || !event.changedTouches[0]) return;
+    const deltaX = event.changedTouches[0].clientX - inicio.x;
+    const deltaY = event.changedTouches[0].clientY - inicio.y;
+    if (deltaX >= 72 && deltaX > Math.abs(deltaY) * 1.35) onClose();
+  }
 
   useEffect(() => {
     if (!aberto) return;
@@ -50,6 +69,9 @@ export default function Modal({
             : "max-w-lg rounded-t-[26px] p-5 sm:rounded-[26px] sm:p-7"
         }`}
         onClick={(event) => event.stopPropagation()}
+        onTouchStart={iniciarGesto}
+        onTouchEnd={terminarGesto}
+        onTouchCancel={() => { gesto.current = null; }}
       >
         {cinema ? (
           <>
