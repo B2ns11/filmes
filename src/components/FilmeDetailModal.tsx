@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Pencil, Star, Trash2 } from "lucide-react";
 import Modal from "./Modal";
 import EditorCapaFilme from "./EditorCapaFilme";
@@ -32,6 +32,43 @@ export default function FilmeDetailModal({
   const [salvando, setSalvando] = useState(false);
   const [deletando, setDeletando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const onCloseRef = useRef(onClose);
+  const historicoId = useRef<string | null>(null);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!aberto) return;
+
+    let id = historicoId.current;
+    if (!id) {
+      id = `titulo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      historicoId.current = id;
+      window.history.pushState(
+        { ...(window.history.state ?? {}), nossoCinemaTitulo: id },
+        "",
+        window.location.href
+      );
+    }
+
+    function aoMudarHistorico() {
+      if (window.history.state?.nossoCinemaTitulo === id || historicoId.current !== id) return;
+      historicoId.current = null;
+      onCloseRef.current();
+    }
+
+    window.addEventListener("popstate", aoMudarHistorico);
+    return () => window.removeEventListener("popstate", aoMudarHistorico);
+  }, [aberto]);
+
+  const fecharComHistorico = useCallback(() => {
+    const id = historicoId.current;
+    if (id && window.history.state?.nossoCinemaTitulo === id) {
+      window.history.back();
+      return;
+    }
+    historicoId.current = null;
+    onCloseRef.current();
+  }, []);
 
   useEffect(() => {
     if (filme) {
@@ -91,7 +128,7 @@ export default function FilmeDetailModal({
       });
       onAtualizado();
       setEditando(false);
-      onClose();
+      fecharComHistorico();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao salvar as alterações.");
     } finally {
@@ -106,7 +143,7 @@ export default function FilmeDetailModal({
     try {
       await api.removerFilme(filmeAtual.id);
       onAtualizado();
-      onClose();
+      fecharComHistorico();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao deletar.");
     } finally {
@@ -115,7 +152,7 @@ export default function FilmeDetailModal({
   }
 
   return (
-    <Modal aberto={aberto} onClose={onClose} titulo={titulo} variante="cinema">
+    <Modal aberto={aberto} onClose={fecharComHistorico} titulo={titulo} variante="cinema">
       <div className="relative min-h-[300px] overflow-hidden bg-[#111] text-white sm:min-h-[350px]">
         {bannerUrl && (
           // eslint-disable-next-line @next/next/no-img-element

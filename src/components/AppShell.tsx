@@ -45,6 +45,8 @@ type GestoNavegacao = {
 // Mantém uma trilha visual das páginas durante a navegação interna. O clone é
 // somente leitura e serve de cenário enquanto a página atual acompanha o dedo.
 let ultimaPagina: PaginaAnterior | null = null;
+const ABAS_PRINCIPAIS = new Set(LINKS.map((link) => link.href));
+const posicoesAbas = new Map<string, number>();
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { usuario, carregado, sair } = useUsuario();
@@ -222,6 +224,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
     if (!link || link.target || link.download || link.origin !== window.location.origin) return;
+    voltouComHistorico.current = false;
     salvarPaginaAtual();
     snapshotRegistrado.current = true;
   }
@@ -295,6 +298,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     snapshotRegistrado.current = false;
     scrollAtual.current = window.scrollY;
 
+    const abaAtual = no && pathname && ABAS_PRINCIPAIS.has(pathname) ? pathname : null;
+    const posicaoSalva = abaAtual ? posicoesAbas.get(abaAtual) : undefined;
+    const frameRestauracao = posicaoSalva !== undefined
+      ? requestAnimationFrame(() => {
+          window.scrollTo(0, posicaoSalva);
+          scrollAtual.current = posicaoSalva;
+        })
+      : null;
+
     function aoRolar() {
       scrollAtual.current = window.scrollY;
     }
@@ -311,6 +323,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     no?.addEventListener("touchmove", aoMover, { passive: false });
 
     return () => {
+      if (abaAtual) posicoesAbas.set(abaAtual, scrollAtual.current);
+      if (frameRestauracao !== null) cancelAnimationFrame(frameRestauracao);
       window.removeEventListener("scroll", aoRolar);
       window.removeEventListener("popstate", aoMudarHistorico);
       no?.removeEventListener("touchmove", aoMover);
@@ -339,7 +353,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [usuario]);
 
   useEffect(() => {
-    if (carregado && !usuario) router.replace("/");
+    if (carregado && !usuario) {
+      posicoesAbas.clear();
+      ultimaPagina = null;
+      router.replace("/");
+    }
   }, [carregado, usuario, router]);
 
   if (!carregado || !usuario) {
@@ -411,6 +429,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={link.href}
                 href={link.href}
+                scroll={false}
                 aria-current={ativo ? "page" : undefined}
                 className="relative flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-[22px] text-[10px] font-semibold transition-all duration-200"
                 style={{
